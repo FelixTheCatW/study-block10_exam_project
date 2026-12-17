@@ -4,8 +4,8 @@
   "source": {
     "base_url": "https://huggingface.co/datasets/shivank21/gh_archive_june_week1/resolve/main/",
     "window": {
-      "start": "2025-06-01",
-      "end": "2025-06-03"
+      "start": "2025-01-01",
+      "end": "2026-12-01"
     },
     "hours": null
   },

@@ -21,6 +21,7 @@ from src.extract import (
     GHArchiveDownloader,
     SourceError,
     download_from_config,
+    main,
 )
 
 # --------------------------------------------------------------------------- данные
@@ -359,7 +360,8 @@ def test_constants_point_to_gharchive_and_mirror():
 # ---------------------------------------------------- запуск по имени конфига
 
 
-def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_pool):
+@pytest.mark.parametrize("config_name", ["repositories", "repositories_gharchive"])
+def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_pool, config_name):
     root, start = server_pool
     write_hour(
         root,
@@ -375,7 +377,7 @@ def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_
     raw_dir = tmp_path / "raw"
 
     results = download_from_config(
-        "repositories",
+        config_name,
         topics=("diffusion",),
         start_date="2025-06-03",
         end_date="2025-06-03",
@@ -384,7 +386,7 @@ def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_
         raw_dir=raw_dir,
     )
 
-    # репозитории взяты из configs/repositories.json (тема diffusion) в порядке конфига
+    # репозитории взяты из конфига (тема diffusion) в порядке topics_mapping
     assert list(results) == ["lllyasviel/ControlNet", "huggingface/diffusers"]
     assert results["lllyasviel/ControlNet"].rows_matched == 1
     assert results["huggingface/diffusers"].rows_matched == 1
@@ -481,6 +483,48 @@ def test_download_from_config_repos_filter_and_errors(tmp_path, server_pool):
         download_from_config("repositories", topics=["nope"], **common)
     with pytest.raises(ConfigError, match="не найден"):
         download_from_config("no-such-config", **common)
+
+
+def test_cli_main_runs_by_config_name(tmp_path, server_pool, capsys):
+    root, start = server_pool
+    write_hour(root, "2025-06-03-10.json.gz", [event("c1", repo="owner/alpha")])
+    write_hour(
+        root, "2025-06-03-11.json.gz", [event("c2", repo="owner/alpha", created_at="2025-06-03T11:00:00Z")]
+    )
+    base_url, log = start()
+
+    cfg_dir = tmp_path / "configs"
+    cfg_dir.mkdir()
+    (cfg_dir / "cli_demo.json").write_text(
+        json.dumps(
+            {
+                "source": {"window": {"start": "2025-06-03", "end": "2025-06-03"}, "hours": [10, 11]},
+                "topics_mapping": {"owner/alpha": "ml"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    raw_dir = tmp_path / "raw"
+
+    exit_code = main(
+        [
+            "--config",
+            "cli_demo",
+            "--config-dir",
+            str(cfg_dir),
+            "--base-url",
+            base_url,
+            "--raw-dir",
+            str(raw_dir),
+        ]
+    )
+
+    out = capsys.readouterr().out
+    assert exit_code == 0
+    assert "Конфиг: cli_demo" in out
+    assert "owner/alpha" in out
+    assert "совпадений=2" in out
+    assert len(log) == 2
 
 
 # ------------------------------------------------------- реальный источник (флагом)

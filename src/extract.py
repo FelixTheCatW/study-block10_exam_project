@@ -22,6 +22,7 @@ GH Archive публикует весь публичный поток событ�
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import hashlib
 import json
@@ -534,3 +535,56 @@ def download_from_config(
         )
         results[repo] = downloader.run()
     return results
+
+
+def _build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m src.extract",
+        description="GH Archive: скачать RAW и подвыборки репозиториев по конфигу configs/<name>.json",
+    )
+    parser.add_argument(
+        "--config", "-c", default="repositories", help="имя конфига из configs/ (по умолчанию repositories)"
+    )
+    parser.add_argument("--repos", nargs="+", help="ограничить репозиториями owner/name")
+    parser.add_argument("--topics", nargs="+", help="ограничить темами (ml, transformers, cnn, diffusion)")
+    parser.add_argument(
+        "--start", dest="start_date", help="дата начала YYYY-MM-DD (иначе source.window.start)"
+    )
+    parser.add_argument("--end", dest="end_date", help="дата конца YYYY-MM-DD (иначе source.window.end)")
+    parser.add_argument("--hours", nargs="+", type=int, help="часы UTC 0..23 (иначе source.hours или все 24)")
+    parser.add_argument("--base-url", help="переопределить источник")
+    parser.add_argument("--raw-dir", default="data/raw", help="корень RAW (по умолчанию data/raw)")
+    parser.add_argument("--config-dir", default=None, help="каталог конфигов (по умолчанию configs/)")
+    parser.add_argument("--timeout", type=float, default=60.0, help="таймаут сокета, сек")
+    parser.add_argument("--retries", type=int, default=3, help="число попыток на файл")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI: ``python -m src.extract`` (см. ``--help``)."""
+    args = _build_arg_parser().parse_args(argv)
+    results = download_from_config(
+        args.config,
+        raw_dir=args.raw_dir,
+        config_dir=args.config_dir,
+        repos=args.repos,
+        topics=args.topics,
+        start_date=args.start_date,
+        end_date=args.end_date,
+        hours=args.hours,
+        base_url=args.base_url,
+        timeout=args.timeout,
+        retries=args.retries,
+    )
+    print(f"Конфиг: {args.config}")
+    for repo, result in results.items():
+        print(
+            f"  {repo:50s} файлов={result.files_downloaded}/{result.files_total} "
+            f"скачано={result.bytes_downloaded / 1e6:.1f} МБ строк={result.rows_total} "
+            f"совпадений={result.rows_matched} {result.elapsed_s:.2f} с"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

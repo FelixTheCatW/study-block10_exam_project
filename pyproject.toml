@@ -14,8 +14,8 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-# C:\Temp\pytest-of-Ivan на этой машине недоступен (WinError 5), поэтому база tmp_path — в проекте
-addopts = "--basetemp=.pytest_tmp"
+# basetemp выдаёт tests/conftest.py: на этой машине каталог basetemp после запуска
+# становится недоступен (WinError 5), поэтому каждый запуск получает новый tmp-каталог
 markers = [
     "network: обращается к реальному зеркалу GH Archive (запуск при RUN_NETWORK_TESTS=1)",
 ]

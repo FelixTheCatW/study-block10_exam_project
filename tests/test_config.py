@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from src.config import CONFIG_DIR, ConfigError, load_config, load_repositories, resolve_config_path
+from src.extract import GHARCHIVE_BASE_URL
 
 
 def test_project_repositories_config_is_valid():
@@ -21,8 +23,23 @@ def test_project_repositories_config_is_valid():
     assert ("lllyasviel/ControlNet", "diffusion") in entries
     assert data["sparse_threshold"] == 50
     assert data["source"]["base_url"].startswith("https://huggingface.co/")
-    assert data["source"]["window"] == {"start": "2025-06-01", "end": "2025-06-03"}
+    window = data["source"]["window"]
+    assert set(window) == {"start", "end"}  # окно задано в конфиге; конкретные даты — данные
+    assert date.fromisoformat(window["start"]) <= date.fromisoformat(window["end"])
     assert data["source"]["hours"] is None  # null = все 24 часа
+
+
+def test_gharchive_config_uses_original_url_and_matches_mirror():
+    assert (CONFIG_DIR / "repositories_gharchive.json").is_file()
+    data = load_config("repositories_gharchive")
+    mirror = load_config("repositories")
+
+    assert data["name"] == "repositories_gharchive"
+    assert data["source"]["base_url"] == GHARCHIVE_BASE_URL  # https://data.gharchive.org/
+    assert data["topics_mapping"] == mirror["topics_mapping"]
+    assert data["source"]["window"] == mirror["source"]["window"]
+    assert data["sparse_threshold"] == mirror["sparse_threshold"]
+    assert len(load_repositories("repositories_gharchive")) == 14
 
 
 def test_resolve_config_path_accepts_name_with_and_without_suffix():
