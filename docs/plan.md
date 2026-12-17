@@ -255,3 +255,83 @@ study-block10_exam_project/
 | D4 | — | | |
 | D5 | — | | |
 | D6 | — | | |
+| D7 | Единый `configs/pipeline_config.json` (D7=1) | 17.12.2026 | подтверждён |
+| D8 | 14 репо спеки + 12 кандидатов = 26 (D8=1) | 17.12.2026 | подтверждён |
+| D9 | Transform/Silver — только mapped (D9=1) | 17.12.2026 | подтверждён |
+| D10 | 14 допустимых типов событий в конфиге (D10=1) | 17.12.2026 | подтверждён |
+| D11 | Окно 2025-01-01…2025-02-04, 840 файлов (D11=1) | 17.12.2026 | подтверждён |
+
+---
+
+## 9. Обновление 17.12.2026: фактическое сырьё и этап 2 (Transform + Quality Gate)
+
+### 9.1. Состояние на начало этапа 2
+
+- Extract готов: `src/extract.py`, `src/config.py`, CLI `python -m src.extract`, тесты (43 passed, 2 skipped).
+- Фактическое сырьё в `data/raw`: **2025-01-01 … 2025-02-04**, 831 из 840 часовых файлов (нет
+  часов 15–23 за 2025-02-04), 74 ГБ, **175,0 млн событий**, все с `data.gharchive.org`
+  (оригинал, ~4,7 МБ/с, скачано за 4,7 ч). То есть фактические D1/D2: окно 35 суток
+  (5 календарных недель), 840 файлов после докачки.
+- Замер Spark 4.0.1 `local[12]` (учебный venv `d:\study\etl\study-etl\.venv`, Python 3.14):
+  старт 42,8 с; чтение 24 файлов (.json.gz 2025-01-01, 3,91 млн строк, явная схема) + `count`
+  = 19,5 с; фильтр по mapped = 17,7 с. Экстраполяция: полный проход по 840 файлам ≈ 10–12 мин;
+  полный запуск этапа 2 ≈ 15–25 мин (один проход: read → filter → parse → запись).
+  Поэтому этап 2 строится на **одном проходе** по raw: CLEAN/REJECTED пишутся сразу, метрики
+  качества агрегируются в том же проходе (второй проход по 74 ГБ не делаем).
+- В проектном `.venv` нет `pyspark` (в учебном venv есть pyspark 4.0.1, 467 МБ) → в этап 2
+  добавить зависимость `pyspark==4.0.1` (PyPI медленный: 10–20 мин; при необходимости взять
+  установленный пакет из учебного venv).
+- Плотность целей по сэмплу января (2025-01-01 полностью + часы 0,6,12,18 за 2025-01-29):
+  14 репо спеки дали ~185 событий, расширенный список — 2,8 тыс. Активны: pytorch/pytorch 694,
+  ollama/ollama 449, tensorflow/tensorflow 341, vllm-project/vllm 258, ultralytics/ultralytics 239,
+  comfyanonymous/ComfyUI 183, langchain-ai/langchain 126, huggingface/transformers 88,
+  microsoft/onnxruntime 85, openai/whisper 57, opencv/opencv 48, huggingface/diffusers 46,
+  keras-team/keras 32, scikit-learn/scikit-learn 31, CompVis/stable-diffusion 21, mlflow/mlflow 19;
+  NVIDIA/TensorRT-LLM 8, huggingface/peft 3, ggml-org/llama.cpp 0.
+- Конфиги `configs/repositories*.json` пока содержат `window` 2025-01-01…2026-12-01 — надо
+  привести к фактическому окну (D11).
+
+### 9.2. Этап 2: Transform (CLEAN/REJECTED) + Quality Gate — объём работ
+
+1. `pyproject.toml`: `pyspark==4.0.1` (dev-зависимости без изменений).
+2. `src/spark_session.py`: SparkSession `local[12]`, `HADOOP_HOME=C:\hadoop` (из окружения или
+   подставляется), `spark.ui.enabled=false`, `spark.sql.shuffle.partitions=24`,
+   `spark.driver.memory=8g`.
+3. `src/transform.py` (Spark, один проход):
+   - явная схема события (`id, type, created_at, actor{id,login}, repo{id,name}, org, payload`,
+     payload — struct с `size, action, number, pull_request{merged, merged_at, created_at},
+     issue{...}, release{tag_name}`; fallback на строку/parse_error — по §12 спеки);
+   - фильтр по `topics_mapping` (repo.name trim+lower, без изменения регистра в данных);
+   - REJECTED-правила §4.2: `parse_error`, `missing_required_field:<field>` (id, type,
+     created_at, repo.name, actor.login), `invalid_timestamp` (не парсится или вне окна ±1 ч),
+     `unknown_event_type`;
+   - производные поля §4.2: `event_date, event_hour, event_month, payload_size, pr_action,
+     pr_number, pr_merged, pr_merged_at, issue_action, release_tag, topic`;
+   - запись: CLEAN — Parquet `data/clean/` с `partitionBy("event_date")`; REJECTED — JSONL
+     `data/rejected/` с полем `reject_reason`;
+   - `state/checkpoint.json`: по файлу `sha256` (из raw_manifest), `status` (`done`/`failed`/`noop`),
+     `rows_clean`, `rows_rejected`, `processed_at`; повторный запуск — NOOP; имитация сбоя
+     (`--simulate-failure <файл>`) — переобработка при следующем запуске.
+4. `src/quality.py`: 6 правил §4.3 → `reports/quality_log.json` (правило, значение, порог, статус)
+   и `reports/alerts.json`: доля REJECTED ≤ 0,05 (FAIL), дубли `id` в CLEAN = 0 (до дедупа —
+   фиксируем число), null-доля обязательных полей ≤ 0,01 (alert), `payload_size` без
+   отрицательных и доля > 1000 ≤ 0,001 (warning), CLEAN count > 0 (FAIL), окно времени
+   (warning/FAIL по конфигу).
+5. `src/main.py` (пока `python -m src.main --stage transform|quality`; `--full` — в фазе 6).
+6. Тесты (pytest, синтетические .json.gz): все 4 причины REJECTED, производные поля, topic,
+   NOOP/повтор, FAIL-ветка Quality Gate; Spark-сессия — сессионной фикстурой (старт ~43 с,
+   этап тестов ~1–2 мин).
+7. Приёмка этапа: `python -m src.main --stage transform` по 840 файлам → `data/clean`
+   (партиции 2025-01, 2025-02), `data/rejected`, checkpoint, `quality_log.json` без FAIL;
+   доля REJECTED ≤ 5 %; CLEAN не пуст; повторный запуск — NOOP; тесты и ruff зелёные;
+   полный прогон ≤ 25 мин.
+
+### 9.3. Решения этапа 2 (к подтверждению)
+
+| # | Вопрос | Варианты | Рекомендация |
+|---|---|---|---|
+| D7 | Конфиг пайплайна | **1)** единый `configs/pipeline_config.json` по §9 спеки (source, window, paths, partition_by, quality_thresholds, topics_mapping, sparse_threshold), extract-конфиги свести к нему; 2) отдельный `pipeline_config.json` + оставить `repositories*.json` (дублирование `topics_mapping`) | **1** |
+| D8 (D3) | Список репозиториев на январь | **1)** 14 спеки + 12 кандидатов (всего 26): ml — `pytorch/pytorch`, `tensorflow/tensorflow`, `scikit-learn/scikit-learn`, `keras-team/keras`, `mlflow/mlflow`; transformers — `vllm-project/vllm`, `ollama/ollama`, `huggingface/peft`; cnn — `ultralytics/ultralytics`, `opencv/opencv`; diffusion — `comfyanonymous/ComfyUI`, `CompVis/stable-diffusion`; 2) строго 14 из спеки; 3) 14 + другой набор (указать) | **1** |
+| D9 (D4) | Scope Transform/Silver | **1)** только `mapped`-события (фильтр в начале Transform; доля REJECTED и CLEAN — от mapped; общий объём потока — из `raw_manifest.rows_total`); 2) весь поток (175 млн строк) | **1** |
+| D10 | Допустимые типы событий | **1)** список в конфиге из 14 стандартных типов (Push, PullRequest, Issues, IssueComment, PullRequestReview, PullRequestReviewComment, Watch, Fork, Create, Delete, Release, Public, Gollum, Member); прочее → `unknown_event_type`; 2) принимать любой тип (правило отключить) | **1** |
+| D11 | Окно и 9 недостающих файлов | **1)** докачать 2025-02-04 h15–23 (~0,7 ГБ, 3–5 мин) и зафиксировать окно 2025-01-01T00:00Z…2025-02-05T00:00Z (840 файлов); 2) не докачивать, окно до 2025-02-04T15:00Z (831 файл) | **1** |

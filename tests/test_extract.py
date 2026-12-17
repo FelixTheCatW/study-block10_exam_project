@@ -360,8 +360,7 @@ def test_constants_point_to_gharchive_and_mirror():
 # ---------------------------------------------------- запуск по имени конфига
 
 
-@pytest.mark.parametrize("config_name", ["repositories", "repositories_gharchive"])
-def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_pool, config_name):
+def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_pool):
     root, start = server_pool
     write_hour(
         root,
@@ -377,7 +376,7 @@ def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_
     raw_dir = tmp_path / "raw"
 
     results = download_from_config(
-        config_name,
+        "pipeline_config",
         topics=("diffusion",),
         start_date="2025-06-03",
         end_date="2025-06-03",
@@ -386,11 +385,17 @@ def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_
         raw_dir=raw_dir,
     )
 
-    # репозитории взяты из конфига (тема diffusion) в порядке topics_mapping
-    assert list(results) == ["lllyasviel/ControlNet", "huggingface/diffusers"]
+    # репозитории темы diffusion из configs/pipeline_config.json в порядке topics_mapping
+    assert list(results) == [
+        "lllyasviel/ControlNet",
+        "huggingface/diffusers",
+        "comfyanonymous/ComfyUI",
+        "CompVis/stable-diffusion",
+    ]
     assert results["lllyasviel/ControlNet"].rows_matched == 1
     assert results["huggingface/diffusers"].rows_matched == 1
     assert results["huggingface/diffusers"].rows_total == 4
+    assert results["comfyanonymous/ComfyUI"].rows_matched == 0
 
     # RAW скачан один раз, второй репозиторий переиспользовал файл
     assert len(log) == 1
@@ -405,10 +410,15 @@ def test_download_from_config_runs_repositories_by_config_name(tmp_path, server_
     ) == ["d1"]
     manifest = json.loads((raw_dir / "raw_manifest.json").read_text(encoding="utf-8"))
     targets = manifest["files"]["2025-06-03-10.json.gz"]["targets"]
-    assert set(targets) == {"repo:lllyasviel/controlnet", "repo:huggingface/diffusers"}
+    assert set(targets) == {
+        "repo:lllyasviel/controlnet",
+        "repo:huggingface/diffusers",
+        "repo:comfyanonymous/comfyui",
+        "repo:compvis/stable-diffusion",
+    }
 
     print(
-        "\n[config:repositories topics=diffusion] "
+        "\n[config:pipeline_config topics=diffusion] "
         + ", ".join(
             f"{repo}: +{res.rows_matched}/{res.rows_total} {res.elapsed_s:.4f}s"
             for repo, res in results.items()
@@ -473,14 +483,14 @@ def test_download_from_config_repos_filter_and_errors(tmp_path, server_pool):
         "raw_dir": raw_dir,
     }
 
-    results = download_from_config("repositories", repos=["HuggingFace/Transformers"], **common)
+    results = download_from_config("pipeline_config", repos=["HuggingFace/Transformers"], **common)
     assert list(results) == ["huggingface/transformers"]
     assert results["huggingface/transformers"].rows_matched == 1
 
     with pytest.raises(ConfigError, match="нет репозиториев"):
-        download_from_config("repositories", repos=["foo/bar"], **common)
+        download_from_config("pipeline_config", repos=["foo/bar"], **common)
     with pytest.raises(ConfigError, match="нет тем"):
-        download_from_config("repositories", topics=["nope"], **common)
+        download_from_config("pipeline_config", topics=["nope"], **common)
     with pytest.raises(ConfigError, match="не найден"):
         download_from_config("no-such-config", **common)
 
@@ -569,12 +579,12 @@ def test_live_mirror_download_measures_time(tmp_path):
     reason="реальный источник: включить RUN_NETWORK_TESTS=1",
 )
 def test_live_config_run_by_name_measures_time(tmp_path):
-    """Запуск по имени конфига на реальном зеркале: тема diffusion, 2025-06-03 10 UTC."""
+    """Запуск по имени конфига на реальном источнике: diffusers, 2025-06-03 10 UTC."""
     raw_dir = tmp_path / "raw"
     wall_start = time.perf_counter()
     results = download_from_config(
-        "repositories",
-        topics=("diffusion",),
+        "pipeline_config",
+        repos=("huggingface/diffusers",),
         start_date="2025-06-03",
         end_date="2025-06-03",
         hours=(10,),
@@ -587,10 +597,9 @@ def test_live_config_run_by_name_measures_time(tmp_path):
         f"{repo}: +{res.rows_matched}/{res.rows_total} за {res.elapsed_s:.2f}s"
         for repo, res in results.items()
     )
-    print(f"\n[live config] topics=diffusion, {parts}; wall={wall:.2f}s")
+    print(f"\n[live config] repos=diffusers, {parts}; wall={wall:.2f}s")
 
-    assert list(results) == ["lllyasviel/ControlNet", "huggingface/diffusers"]
+    assert list(results) == ["huggingface/diffusers"]
     assert results["huggingface/diffusers"].rows_matched >= 1
     assert results["huggingface/diffusers"].rows_total > 100_000
-    assert results["lllyasviel/ControlNet"].rows_total > 100_000
     assert wall < 300

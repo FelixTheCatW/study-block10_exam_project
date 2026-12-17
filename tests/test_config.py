@@ -12,41 +12,35 @@ from src.config import CONFIG_DIR, ConfigError, load_config, load_repositories, 
 from src.extract import GHARCHIVE_BASE_URL
 
 
-def test_project_repositories_config_is_valid():
-    assert (CONFIG_DIR / "repositories.json").is_file()
-    data = load_config("repositories")
-    entries = load_repositories("repositories")
+def test_pipeline_config_is_valid():
+    data = load_config("pipeline_config")
+    entries = load_repositories("pipeline_config")
 
-    assert len(entries) == 14
+    assert len(entries) == 26
     assert {topic for _repo, topic in entries} == {"ml", "transformers", "cnn", "diffusion"}
     assert ("huggingface/transformers", "transformers") in entries
+    assert ("pytorch/pytorch", "ml") in entries
     assert ("lllyasviel/ControlNet", "diffusion") in entries
     assert data["sparse_threshold"] == 50
-    assert data["source"]["base_url"].startswith("https://huggingface.co/")
+    assert data["source"]["base_url"] == GHARCHIVE_BASE_URL  # https://data.gharchive.org/
     window = data["source"]["window"]
-    assert set(window) == {"start", "end"}  # окно задано в конфиге; конкретные даты — данные
+    assert set(window) == {"start", "end"}
     assert date.fromisoformat(window["start"]) <= date.fromisoformat(window["end"])
     assert data["source"]["hours"] is None  # null = все 24 часа
-
-
-def test_gharchive_config_uses_original_url_and_matches_mirror():
-    assert (CONFIG_DIR / "repositories_gharchive.json").is_file()
-    data = load_config("repositories_gharchive")
-    mirror = load_config("repositories")
-
-    assert data["name"] == "repositories_gharchive"
-    assert data["source"]["base_url"] == GHARCHIVE_BASE_URL  # https://data.gharchive.org/
-    assert data["topics_mapping"] == mirror["topics_mapping"]
-    assert data["source"]["window"] == mirror["source"]["window"]
-    assert data["sparse_threshold"] == mirror["sparse_threshold"]
-    assert len(load_repositories("repositories_gharchive")) == 14
+    assert len(data["allowed_event_types"]) == 14
+    assert set(data["quality_thresholds"]) == {
+        "max_rejected_ratio",
+        "max_null_ratio_required",
+        "max_large_payload_ratio",
+    }
+    assert set(data["paths"]) == {"raw", "clean", "rejected", "silver", "gold", "reports", "state"}
 
 
 def test_resolve_config_path_accepts_name_with_and_without_suffix():
-    expected = CONFIG_DIR / "repositories.json"
-    assert resolve_config_path("repositories") == expected
-    assert resolve_config_path("repositories.json") == expected
-    assert resolve_config_path("  repositories  ") == expected
+    expected = CONFIG_DIR / "pipeline_config.json"
+    assert resolve_config_path("pipeline_config") == expected
+    assert resolve_config_path("pipeline_config.json") == expected
+    assert resolve_config_path("  pipeline_config  ") == expected
 
 
 def test_resolve_config_path_in_custom_dir(tmp_path):

@@ -1,0 +1,54 @@
+{
+  "generated_at": "2026-12-17T11:44:35Z",
+  "status": "PASS",
+  "rules": [
+    {
+      "rule": "rejected_ratio",
+      "value": 0.000733,
+      "threshold": 0.05,
+      "status": "PASS"
+    },
+    {
+      "rule": "duplicate_ids",
+      "value": 0,
+      "threshold": 0,
+      "status": "PASS"
+    },
+    {
+      "rule": "null_ratio_required",
+      "value": 0.0,
+      "threshold": 0.01,
+      "status": "PASS"
+    },
+    {
+      "rule": "payload_size_sane",
+      "value": {
+        "negative": 0,
+        "large_ratio": 0.004911
+      },
+      "threshold": {
+        "negative": 0,
+        "max_large_ratio": 0.001
+      },
+      "status": "WARN"
+    },
+    {
+      "rule": "clean_not_empty",
+      "value": 150007,
+      "threshold": "> 0",
+      "status": "PASS"
+    },
+    {
+      "rule": "time_window",
+      "value": {
+        "min": "2025-01-01 00:00:38",
+        "max": "2025-02-04 14:59:42"
+      },
+      "threshold": {
+        "start": "2024-12-31 23:00:00",
+        "end": "2025-02-05 01:00:00"
+      },
+      "status": "PASS"
+    }
+  ]
+}

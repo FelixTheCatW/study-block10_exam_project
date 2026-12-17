@@ -18,3 +18,13 @@ def pytest_configure(config: pytest.Config) -> None:
     args = " ".join(str(arg) for arg in config.invocation_params.args)
     if "--basetemp" not in args:
         config.option.basetemp = tempfile.mkdtemp(prefix="pytest-block10-")
+
+
+@pytest.fixture(scope="session")
+def spark():
+    """SparkSession на всю сессию тестов (запускается один раз)."""
+    from src.spark_session import get_spark
+
+    session = get_spark()
+    yield session
+    session.stop()
