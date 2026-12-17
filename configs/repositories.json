@@ -1,0 +1,29 @@
+{
+  "name": "repositories",
+  "description": "Репозитории для анализа активности по GH Archive (блок 10): 14 репозиториев из спецификации, 4 темы",
+  "source": {
+    "base_url": "https://huggingface.co/datasets/shivank21/gh_archive_june_week1/resolve/main/",
+    "window": {
+      "start": "2025-01-01",
+      "end": "2026-12-01"
+    },
+    "hours": null
+  },
+  "sparse_threshold": 50,
+  "topics_mapping": {
+    "roboticcam/machine-learning-notes": "ml",
+    "josephmisiti/awesome-machine-learning": "ml",
+    "firmai/financial-machine-learning": "ml",
+    "ZuzooVn/machine-learning-for-software-engineers": "ml",
+    "jadore801120/attention-is-all-you-need-pytorch": "transformers",
+    "BlinkDL/RWKV-LM": "transformers",
+    "chengchingwen/Transformers.jl": "transformers",
+    "huggingface/transformers": "transformers",
+    "karpathy/convnetjs": "cnn",
+    "utkuozbulak/pytorch-cnn-visualizations": "cnn",
+    "pjreddie/darknet": "cnn",
+    "lengstrom/fast-style-transfer": "cnn",
+    "lllyasviel/ControlNet": "diffusion",
+    "huggingface/diffusers": "diffusion"
+  }
+}

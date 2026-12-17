@@ -1,0 +1,25 @@
+[project]
+name = "study-block10-exam-project"
+version = "0.1.0"
+description = "Итоговая работа блока 10: ETL и BI-анализ активности репозиториев (GH Archive)"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+# basetemp выдаёт tests/conftest.py: на этой машине каталог basetemp после запуска
+# становится недоступен (WinError 5), поэтому каждый запуск получает новый tmp-каталог
+markers = [
+    "network: обращается к реальному зеркалу GH Archive (запуск при RUN_NETWORK_TESTS=1)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
