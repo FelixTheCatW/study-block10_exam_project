@@ -1,0 +1,70 @@
+{
+  "source": {
+    "base_url": "https://data.gharchive.org/",
+    "window": {
+      "start": "2025-01-01",
+      "end": "2025-02-04"
+    },
+    "hours": null
+  },
+  "paths": {
+    "raw": "data/raw",
+    "clean": "data/clean",
+    "rejected": "data/rejected",
+    "silver": "data/silver",
+    "gold": "data/gold",
+    "reports": "reports",
+    "state": "state"
+  },
+  "partition_by": "event_month",
+  "quality_thresholds": {
+    "max_rejected_ratio": 0.05,
+    "max_null_ratio_required": 0.01,
+    "max_large_payload_ratio": 0.001
+  },
+  "allowed_event_types": [
+    "PushEvent",
+    "PullRequestEvent",
+    "IssuesEvent",
+    "IssueCommentEvent",
+    "PullRequestReviewEvent",
+    "PullRequestReviewCommentEvent",
+    "WatchEvent",
+    "ForkEvent",
+    "CreateEvent",
+    "DeleteEvent",
+    "ReleaseEvent",
+    "PublicEvent",
+    "GollumEvent",
+    "MemberEvent"
+  ],
+  "topics_mapping": {
+    "roboticcam/machine-learning-notes": "ml",
+    "josephmisiti/awesome-machine-learning": "ml",
+    "firmai/financial-machine-learning": "ml",
+    "ZuzooVn/machine-learning-for-software-engineers": "ml",
+    "jadore801120/attention-is-all-you-need-pytorch": "transformers",
+    "BlinkDL/RWKV-LM": "transformers",
+    "chengchingwen/Transformers.jl": "transformers",
+    "huggingface/transformers": "transformers",
+    "karpathy/convnetjs": "cnn",
+    "utkuozbulak/pytorch-cnn-visualizations": "cnn",
+    "pjreddie/darknet": "cnn",
+    "lengstrom/fast-style-transfer": "cnn",
+    "lllyasviel/ControlNet": "diffusion",
+    "huggingface/diffusers": "diffusion",
+    "pytorch/pytorch": "ml",
+    "tensorflow/tensorflow": "ml",
+    "scikit-learn/scikit-learn": "ml",
+    "keras-team/keras": "ml",
+    "mlflow/mlflow": "ml",
+    "vllm-project/vllm": "transformers",
+    "ollama/ollama": "transformers",
+    "huggingface/peft": "transformers",
+    "ultralytics/ultralytics": "cnn",
+    "opencv/opencv": "cnn",
+    "comfyanonymous/ComfyUI": "diffusion",
+    "CompVis/stable-diffusion": "diffusion"
+  },
+  "sparse_threshold": 50
+}

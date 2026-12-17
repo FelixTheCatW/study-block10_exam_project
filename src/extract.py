@@ -543,7 +543,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         description="GH Archive: скачать RAW и подвыборки репозиториев по конфигу configs/<name>.json",
     )
     parser.add_argument(
-        "--config", "-c", default="repositories", help="имя конфига из configs/ (по умолчанию repositories)"
+        "--config",
+        "-c",
+        default="pipeline_config",
+        help="имя конфига из configs/ (по умолчанию pipeline_config)",
     )
     parser.add_argument("--repos", nargs="+", help="ограничить репозиториями owner/name")
     parser.add_argument("--topics", nargs="+", help="ограничить темами (ml, transformers, cnn, diffusion)")

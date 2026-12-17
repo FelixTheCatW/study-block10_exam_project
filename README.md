@@ -4,9 +4,9 @@
 Silver Parquet → Gold-витрины → KPI + PNG + HTML + final_report.json`).
 
 - `docs/spec_gh_archive_etl_bi.md` — входная спецификация (как есть).
-- `docs/plan.md` — план работ и принятые решения (D1–D6).
-- Сейчас реализован слой **Extract**: скачивание часовых файлов GH Archive, фильтрация
-  событий по репозиторию/пользователю, манифест с sha256 и идемпотентность (NOOP).
+- `docs/plan.md` — план работ и принятые решения (D1–D11).
+- Реализованы стадии **Extract** (скачивание, манифест, NOOP), **Transform** (CLEAN/REJECTED)
+  и **Quality Gate** (6 правил, quality_log.json, alerts.json).
 
 ## Подготовка
 
@@ -17,7 +17,7 @@ uv sync
 ## Тесты
 
 ```
-uv run pytest -q                          # полный прогон (43 passed, 2 skipped)
+uv run pytest -q                          # полный прогон (46 passed, 2 skipped)
 uv run pytest -q -s                       # то же + печать замеров времени
 uv run pytest -q tests/test_config.py     # только конфиги
 ```
@@ -33,17 +33,16 @@ $env:RUN_NETWORK_TESTS="1"; uv run pytest -q -s -m network
 
 ## Конфиги
 
-Файлы лежат в `configs/<имя>.json`; имя конфига в CLI — это имя файла без расширения.
+Единый конфиг пайплайна — `configs/pipeline_config.json` (имя конфига в CLI — без расширения).
 
-- `repositories` — 14 репозиториев из спецификации, 4 темы (`ml`, `transformers`, `cnn`,
-  `diffusion`), `sparse_threshold = 50`, источник — зеркало HF
-  `shivank21/gh_archive_june_week1` (в наличии только 2025-06-01…2025-06-07).
-- `repositories_gharchive` — те же репозитории/окно/пороги, но источник — оригинальный
-  `https://data.gharchive.org/`.
-
-Поля конфига: `source.base_url` (источник), `source.window` (`start`/`end`, YYYY-MM-DD),
-`source.hours` (список часов UTC или `null` — все 24), `topics_mapping` (repo → topic),
-`sparse_threshold`.
+- `source.base_url` — `https://data.gharchive.org/` (оригинал; зеркало HF содержит только
+  2025-06-01…07), `source.window` — 2025-01-01…2025-02-04, `source.hours` — `null` (все 24 часа);
+- `topics_mapping` — 26 репозиториев, 4 темы (`ml`, `transformers`, `cnn`, `diffusion`):
+  14 из спецификации + 12 активных (pytorch/pytorch, tensorflow/tensorflow, scikit-learn,
+  keras, mlflow / vllm, ollama, peft / ultralytics, opencv / ComfyUI, CompVis/stable-diffusion);
+- `paths` (`raw`, `clean`, `rejected`, `silver`, `gold`, `reports`, `state`),
+  `partition_by` = `event_month`, `quality_thresholds`, `allowed_event_types` (14 типов),
+  `sparse_threshold` = 50.
 
 ## Запуск скачивания (CLI)
 
@@ -52,7 +51,7 @@ uv run python -m src.extract --help
 ```
 
 ```
-uv run python -m src.extract --config repositories --topics diffusion \
+uv run python -m src.extract --config pipeline_config --topics diffusion \
     --hours 10 --start 2025-06-03 --end 2025-06-03
 ```
 
@@ -60,7 +59,7 @@ uv run python -m src.extract --config repositories --topics diffusion \
 
 | Флаг | Смысл |
 |---|---|
-| `--config` / `-c` | имя конфига из `configs/` (по умолчанию `repositories`) |
+| `--config` / `-c` | имя конфига из `configs/` (по умолчанию `pipeline_config`) |
 | `--repos` | ограничить набор репозиториями `owner/name` (через пробел) |
 | `--topics` | ограничить набор темами (`ml`, `transformers`, `cnn`, `diffusion`) |
 | `--start`, `--end` | даты YYYY-MM-DD; переопределяют `source.window` |
@@ -84,7 +83,7 @@ uv run python -m src.extract --config repositories --topics diffusion \
    9 недостающих часов 2025-02-04 h15–23):
 
 ```
-uv run python -m src.extract --config repositories_gharchive --repos roboticcam/machine-learning-notes --start 2025-01-01 --end 2025-02-04
+uv run python -m src.extract --config pipeline_config --repos roboticcam/machine-learning-notes --start 2025-01-01 --end 2025-02-04
 ```
 
 Ожидаемо: 831 файл — NOOP без HTTP (сверка sha из манифеста), 9 файлов (~0,7 ГБ, ~3–5 мин)
@@ -103,8 +102,8 @@ uv run python -m src.extract --config repositories_gharchive --repos roboticcam/
 
 Пояснения:
 
-- `--config repositories_gharchive` — `base_url` = `https://data.gharchive.org/` (оригинал) из конфига;
-- `--start`/`--end` переопределяют окно из конфига (там сейчас 2025-01-01…2026-12-01);
+- `--config pipeline_config` — `base_url` = `https://data.gharchive.org/` (оригинал) из конфига;
+- `--start`/`--end` переопределяют окно из конфига (в конфиге уже 2025-01-01…2025-02-04);
 - `--hours` не указываем — `source.hours = null` → все 24 часа;
 - `--repos` обязателен для теста: без него команда возьмёт все 14 репозиториев и будет
   сканировать каждый файл 14 раз (≈ +28 ч);
@@ -129,10 +128,53 @@ res["huggingface/diffusers"].rows_matched  # число совпавших со�
 ## Структура
 
 ```
-configs/            конфиги (repositories.json, repositories_gharchive.json)
+configs/            pipeline_config.json — единый конфиг пайплайна
 docs/               спецификация и план
 src/config.py       загрузка конфига по имени (ConfigError, load_config, load_repositories)
 src/extract.py      GHArchiveDownloader, download_from_config, CLI (python -m src.extract)
-tests/              pytest: локальный ThreadingHTTPServer, манифест, NOOP, ретраи, CLI
+src/spark_session.py локальный SparkSession (local[12], HADOOP_HOME)
+src/checkpoint.py   state/checkpoint.json: load/save/pending/mark_failed
+src/transform.py    Transformer: RAW → CLEAN (Parquet) / REJECTED (JSONL), §4.2
+src/quality.py      QualityGate: 6 правил §4.3 → quality_log.json, alerts.json
+src/main.py         CLI стадий: python -m src.main --stage transform|quality
+tests/              pytest: extract (локальный HTTP-сервер), конфиг, transform, quality
 data/raw/           сырые часовые файлы и манифест (не в git)
+data/clean, data/rejected, state/, reports/ — результаты стадий (не в git)
 ```
+
+## Transform и Quality Gate
+
+```
+uv run python -m src.main --stage transform
+uv run python -m src.main --stage quality
+uv run python -m src.main --stage transform --simulate-failure 2025-01-15-3.json.gz
+```
+
+- `transform` читает ещё не обработанные raw-файлы окна (по `state/checkpoint.json` и sha256
+  из `raw_manifest.json`), пишет `data/clean/` (Parquet, 16 файлов, кластеризовано по `event_date`) и
+  `data/rejected/` (JSONL с `reject_reason`: `parse_error`, `missing_required_field:<field>`,
+  `invalid_timestamp`, `unknown_event_type`); повторный запуск — NOOP, `--simulate-failure`
+  помечает файл `failed` для переобработки.
+- `quality` считает 6 правил (`rejected_ratio`, `duplicate_ids`, `null_ratio_required`,
+  `payload_size_sane`, `clean_not_empty`, `time_window`) → `reports/quality_log.json` и
+  `reports/alerts.json`; статус `FAIL` (при `rejected_ratio` > 5 % или пустом CLEAN).
+
+## Прогон по окну 2025-01-01…2025-02-04 (факт)
+
+- `transform` по 831 файлу (74 ГБ HDD): **89 мин**, результат
+  `{'files': 831, 'rows_clean': 150007, 'rows_rejected': 110, 'status': 'done'}`;
+  `data/clean` 4,0 МБ (Parquet, snappy), `data/rejected` 34 КБ (JSONL).
+- Из 110 отказов все — `unknown_event_type` (в основном `CommitCommentEvent`,
+  93 из 110 — pytorch/pytorch): типов в данных больше, чем 14 из `allowed_event_types`.
+- `quality`: `{'status': 'PASS', 'clean': 150007, 'rejected': 110}`; 5 правил PASS,
+  `payload_size_sane` — **WARN** (нет отрицательных, но доля `payload.size > 1000`
+  равна 0,0049 при пороге 0,001 → в `reports/alerts.json`); `time_window` PASS
+  (2025-01-01 00:38 … 2025-02-04 14:59).
+- По темам CLEAN: ml 85 357, transformers 43 241, diffusion 10 912, cnn 10 497 (сумма 150 007).
+- 9 часов 2025-02-04 h15–23 остались вне прогона (data.gharchive.org троттлит ~1 КБ/с);
+  `transform` подхватит их как pending, когда файлы появятся в `raw_manifest.json`.
+- Уроки: (1) `df.persist()` без предварительного действия в Spark 4 не экономит проход —
+  план записи перечитывает raw, поэтому после `persist()` в `Transformer.run` стоит `df.count()`
+  (прогрев кеша); (2) `repartition(N, "event_date")` вместо `partitionBy` — партиционированная
+  запись с 831 задачей плодит десятки тысяч мелофайлов и вязнет на winutils; (3) HDD D: даёт
+  ~28 МБ/с последовательно и ~10 МБ/с при 12 параллельных gz-задачах — отсюда 89 мин.
