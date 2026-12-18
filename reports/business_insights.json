@@ -1,0 +1,7 @@
+[
+  "Срез: 150007 событий за 35 дн.; Development Pulse = 26097.0571 коммитов/день.",
+  "Лидирующая тема: ml — 85357 событий (56.9%).",
+  "Noise ratio (PushEvent) = 14.79%; средний commit size = 41.157.",
+  "PR merge rate = 41.33%; медианный merge = 1.0 дн.",
+  "Topic Momentum (DoD, последний день): cnn: +5.3%, diffusion: -37.5%, ml: -35.9%, transformers: -32.1%."
+]

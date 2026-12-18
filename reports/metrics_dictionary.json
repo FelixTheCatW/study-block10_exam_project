@@ -1,0 +1,97 @@
+[
+  {
+    "name": "development_pulse",
+    "kpi": true,
+    "formula": "sum(payload_size WHERE type='PushEvent') / count(distinct event_date)",
+    "unit": "commits/day",
+    "source": "silver",
+    "caveat": "payload_size = payload.size PushEvent (число коммитов)"
+  },
+  {
+    "name": "community_engagement",
+    "kpi": true,
+    "formula": "count(type IN ('PullRequestEvent','IssuesEvent','IssueCommentEvent','PullRequestReviewEvent')) / count(*)",
+    "unit": "share",
+    "source": "silver",
+    "caveat": null
+  },
+  {
+    "name": "contributor_breadth",
+    "kpi": true,
+    "formula": "count(distinct actor_login) / (count(*) / 1000)",
+    "unit": "actors per 1000 events",
+    "source": "silver",
+    "caveat": null
+  },
+  {
+    "name": "topic_momentum",
+    "kpi": true,
+    "formula": "(events_day_N - events_day_N-1) / events_day_N-1 по темам",
+    "unit": "share",
+    "source": "silver",
+    "caveat": "DoD вместо WoW (D5); последний день 2025-02-04 неполный (нет часов 15-23)"
+  },
+  {
+    "name": "noise_ratio",
+    "formula": "count(PushEvent) / count(*)",
+    "unit": "share",
+    "source": "silver",
+    "caveat": null
+  },
+  {
+    "name": "discussion_ratio",
+    "formula": "count(IssuesEvent + IssueCommentEvent + PullRequestReviewEvent) / count(*)",
+    "unit": "share",
+    "source": "silver",
+    "caveat": null
+  },
+  {
+    "name": "pr_merge_rate",
+    "formula": "count(PullRequestEvent closed & pr_merged) / count(PullRequestEvent opened)",
+    "unit": "share",
+    "source": "silver",
+    "caveat": "null при нуле opened"
+  },
+  {
+    "name": "pr_merge_velocity",
+    "formula": "percentile_approx(merge_days, 0.5)",
+    "unit": "days",
+    "source": "pr_mart",
+    "caveat": "merge_days = datediff(merged_at, opened_at); PR без opened в окне не входят"
+  },
+  {
+    "name": "commit_size",
+    "formula": "avg(payload_size WHERE type='PushEvent')",
+    "unit": "commits per push",
+    "source": "silver",
+    "caveat": null
+  },
+  {
+    "name": "star_velocity",
+    "formula": "count(WatchEvent) / count(distinct event_date)",
+    "unit": "stars/day",
+    "source": "silver",
+    "caveat": null
+  },
+  {
+    "name": "fork_to_pr_conversion",
+    "formula": "count(PullRequestEvent opened) / count(ForkEvent)",
+    "unit": "share",
+    "source": "silver",
+    "caveat": "null при нуле forks; приближение"
+  },
+  {
+    "name": "activity_concentration",
+    "formula": "sum(events top-10 actors) / count(*)",
+    "unit": "share",
+    "source": "silver",
+    "caveat": null
+  },
+  {
+    "name": "release_cadence",
+    "formula": "count(ReleaseEvent) по event_month",
+    "unit": "releases/month",
+    "source": "silver",
+    "caveat": "месяц 2025-02 неполный (1-4 число)"
+  }
+]

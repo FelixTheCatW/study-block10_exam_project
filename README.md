@@ -17,7 +17,7 @@ uv sync
 ## Тесты
 
 ```
-uv run pytest -q                          # полный прогон (54 passed, 2 skipped)
+uv run pytest -q                          # полный прогон (60 passed, 2 skipped)
 uv run pytest -q -s                       # то же + печать замеров времени
 uv run pytest -q tests/test_config.py     # только конфиги
 ```
@@ -129,7 +129,9 @@ res["huggingface/diffusers"].rows_matched  # число совпавших со�
 
 ```
 configs/            pipeline_config.json — единый конфиг пайплайна
-docs/               спецификация и план
+docs/               спецификация, план, PROJECT_BRIEF, ARCHITECTURE, DATA_DICTIONARY (таблицы, поля, схема БД),
+                    SCHEMA_PROMPT (промпты для красивых схем), DATA_CONTRACT.json, ACCEPTANCE_CRITERIA,
+                    DEFENSE_PLAN
 src/config.py       загрузка конфига по имени (ConfigError, load_config, load_repositories)
 src/extract.py      GHArchiveDownloader, download_from_config, CLI (python -m src.extract)
 src/spark_session.py локальный SparkSession (local[12], HADOOP_HOME)
@@ -140,8 +142,13 @@ src/silver.py       Silver Parquet §4.4: дедуп по id, dynamic overwrite 
 src/dwh.py          DWH §6: fact_events + dim_event_type/repo/actor/date/topic (data/gold/dwh)
 src/marts.py        Gold-витрины §4.5 (Spark SQL по temp view silver): daily/repo/topic/actor/pr_mart
 src/reconcile.py    сверки §10 → reports/final_report.json
-src/main.py         CLI стадий: python -m src.main --stage transform|quality|silver|gold|reconcile
-tests/              pytest: extract (локальный HTTP-сервер), конфиг, transform, quality, silver, marts, reconcile
+src/metrics.py      4 KPI §8.1 + signature §8.2 → baseline_kpi.json, metrics_dictionary.json
+src/charts.py       4 PNG (heatmap, pareto, slope, funnel) → reports/charts/
+src/report.py       bi_report.html (автономный), dashboard_spec, business_insights, report_config
+src/orchestrator.py DAG всех стадий: task_log.jsonl, run_summary.json, timings.csv, alerts
+src/main.py         CLI: python -m src.main --stage <имя> | --full
+tests/              pytest: extract (локальный HTTP-сервер), конфиг, transform, quality, silver, marts,
+                    reconcile, metrics, report, orchestrator
 data/raw/           сырые часовые файлы и манифест (не в git)
 data/clean, data/rejected, state/, reports/ — результаты стадий (не в git)
 ```
@@ -173,6 +180,18 @@ uv run python -m src.main --stage transform --simulate-failure 2025-01-15-3.json
 - `reconcile` считает 3 сверки §10 (count CLEAN=Silver=витрины; сумма `payload_size` PushEvent =
   `commits_sum`; distinct repo + отсутствие дублей id) → `reports/final_report.json`
   (`check`, `expected`, `actual`, `status`).
+- `metrics` считает 4 KPI §8.1 и 9 signature-метрик §8.2 (деления защищены от нуля) →
+  `reports/baseline_kpi.json`, `reports/metrics_dictionary.json` (13 метрик: формула, единица,
+  источник, оговорка).
+- `charts` строит 4 PNG в `reports/charts/`: heatmap «день недели × час», Pareto топ-20 акторов,
+  slope долей тем по дням, воронка Watch → Fork → PR opened → PR merged (matplotlib, Agg).
+- `report` собирает `reports/bi_report.html`: KPI-карточки, таблицы «Темы» и «Топ-10 репозиториев»,
+  insights, 4 PNG встроены base64 (отчёт открывается локально без сети); фильтры `topic`/`repo`
+  задаются в `reports/report_config.json` (создаётся при первом запуске); пишет `dashboard_spec.json`,
+  `business_insights.json`.
+- `python -m src.main --full` — весь DAG: extract → transform → quality → silver → gold → reconcile →
+  metrics → charts → report; `reports/task_log.jsonl`, `run_summary.json`, `timings.csv`, `alerts.json`;
+  при `Quality = FAIL` остальные задачи `skipped`, `bi_report.html` не создаётся, статус `quality_failed`.
 
 ## Прогон по окну 2025-01-01…2025-02-04 (факт)
 
@@ -208,3 +227,26 @@ uv run python -m src.main --stage transform --simulate-failure 2025-01-15-3.json
   PullRequestReviewEvent)/все; `pr_opened` = PullRequestEvent action=opened; `pr_merged` = PullRequestEvent
   action=closed & pr_merged; `merge_rate` = pr_merged/pr_opened (null при 0 открытых); `commits_sum` =
   sum(payload_size) PushEvent (0 если пусто).
+
+## Этап 4: KPI, графики, HTML-отчёт, оркестратор и документы (факт 18.12.2026)
+
+- `python -m src.main --full`: `{'status': 'ok', 'tasks': 9}`, 44 с; timings: extract 0,05 / transform 0,01
+  (NOOP) / quality 6,96 / silver 3,71 (NOOP) / gold 14,31 / reconcile 2,62 / metrics 2,61 / charts 2,64 /
+  report 1,37 с. Повторный запуск даёт те же числа.
+- KPI (baseline, 35 дней, 150 007 событий): Development Pulse 26 097,0571 коммитов/день;
+  Community Engagement 0,400488; Contributor Breadth 231,1825; Topic Momentum (DoD, последний день):
+  cnn +5,35 %, diffusion −37,46 %, ml −35,91 %, transformers −32,13 % (2025-02-04 неполный — нет часов 15–23).
+- Signature: noise 0,147946; discussion 0,327911; PR merge rate 0,413269; merge velocity 1 дн.;
+  commit size 41,157; star velocity 840,69/день; fork→PR 1,330478; концентрация топ-10 0,359563;
+  релизы 2025-01 — 27, 2025-02 — 1.
+- Графики: reports/charts/heatmap.png (22 КБ), pareto.png (46 КБ), slope.png (79 КБ), funnel.png (15 КБ).
+- Отчёт: reports/bi_report.html (220 КБ, 4 PNG внутри base64, без внешних ссылок); фильтр
+  `reports/report_config.json` `{"topic": "diffusion"}` → 3 события вместо 150 007.
+- Оркестратор: reports/task_log.jsonl (9 строк), run_summary.json (status ok), timings.csv,
+  alerts.json (WARN `payload_size_sane`); FAIL-ветка: 10 rejected → quality FAIL → задачи после
+  quality `skipped`, bi_report.html нет, статус `quality_failed`.
+- Описание всех таблиц и полей (зачем каждая колонка) + схема-звезда/снежинка DWH: docs/DATA_DICTIONARY.md.
+- Документы 10.11: docs/PROJECT_BRIEF.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACT.json,
+  docs/ACCEPTANCE_CRITERIA.md (5 критериев), docs/DEFENSE_PLAN.md, reports/project_readiness.json
+  (status ready, 23 артефакта, missing 0).
+- Зависимости: + matplotlib 3.11.2 (uv add matplotlib). Тесты: 60 passed, 2 skipped; ruff чисто.
