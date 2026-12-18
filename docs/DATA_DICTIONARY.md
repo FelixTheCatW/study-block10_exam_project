@@ -29,7 +29,7 @@ dim_topic.topic` (тема вынесена из репозитория в от�
                     |     dim_date     |<----------| event_hour  FK   |            | topic      PK    |
                     | event_date  PK * | (event_   | topic     FK     |            +------------------+
                     | hour        PK * |  date,    | event_month      |
-                    | day_of_week      |  hour)    | ... всего 19     |     * составной PK
+                    | day_of_week      |  hour)    | ... всего 23     |     * составной PK
                     | month            |           +------------------+       (event_date, hour)
                     +------------------+
 ```
@@ -85,11 +85,15 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 | `topic` | string | Тема репозитория (`ml`, `transformers`, `cnn`, `diffusion`) по `topics_mapping` из конфига; денормализована, FK → `dim_topic.topic` |
 | `payload_size` | bigint | Для PushEvent — `payload.size`, число коммитов в пуше (метрика Development Pulse, `commits_sum`); для остальных типов null |
 | `pr_action` | string | Для PullRequestEvent — `payload.action` (`opened`/`closed`/`reopened`/…); считается только у PR, иначе null |
-| `pr_number` | bigint | Для PullRequestEvent — номер PR (`payload.number`); ключ `pr_mart` вместе с `repo_name` |
+| `pr_number` | bigint | Номер PR: у PullRequestEvent — `payload.number`, у PullRequestReviewEvent / PullRequestReviewCommentEvent — `payload.pull_request.number`; ключ `pr_mart` вместе с `repo_name` |
 | `pr_merged` | boolean | Для PullRequestEvent — `payload.pull_request.merged` (признак merge); иначе null |
 | `pr_merged_at` | timestamp | Для PullRequestEvent — время merge `payload.pull_request.merged_at`; иначе null; из него `merge_days` |
+| `pr_created_at` | timestamp | Время создания PR из `payload.pull_request.created_at` (есть у PullRequestEvent/ReviewEvent/ReviewCommentEvent); позволяет считать `merge_days` и время до ревью даже для PR, открытых до окна |
 | `issue_action` | string | Для IssuesEvent — `payload.action` (opened/closed/…); иначе null; задел для воронки по issue |
+| `issue_number` | bigint | Номер issue из `payload.issue.number` (IssuesEvent и IssueCommentEvent); связывает комментарии с issue — основа расчёта времени до первого ответа |
+| `issue_created_at` | timestamp | Время создания issue из `payload.issue.created_at` (IssuesEvent и IssueCommentEvent); точка отсчёта «времени до первого ответа» |
 | `release_tag` | string | Для ReleaseEvent — `payload.release.tag_name` (тег релиза); иначе null; для Release Cadence |
+| `review_state` | string | Для PullRequestReviewEvent — `payload.review.state` (approved / changes_requested / commented / dismissed); иначе null; исход ревью |
 
 ## 2. Измерения DWH (`data/gold/dwh/`)
 
@@ -143,10 +147,17 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 
 ## 3. Silver — 150 007 строк, `data/silver/event_month=YYYY-MM/` (Parquet, 2 партиции)
 
-Колонки те же 19, что у `fact_events` (см. таблицу выше; при чтении `event_month` приходит из имени
+Колонки те же 23, что у `fact_events` (см. таблицу выше; при чтении `event_month` приходит из имени
 партиции). Отличия: колонка `event_month` — ключ партиционирования (`2025-01`, `2025-02`), дублей
 `id` нет (`row_number() over (partition by id order by created_at) = 1`), запись — dynamic overwrite
 затронутых месяцев. Партиции: `2025-01` (январь) и `2025-02` (1–4 февраля).
+
+Расширение схемы (18.12.2026, 23 колонки вместо 19): добавлены `pr_created_at`
+(`payload.pull_request.created_at` — время создания PR у PR/Review/ReviewComment-событий),
+`issue_number` и `issue_created_at` (`payload.issue.number` / `payload.issue.created_at` у IssuesEvent
+и IssueCommentEvent), `review_state` (`payload.review.state` у PullRequestReviewEvent). Они дают
+время до первого ответа на issue, время до первого ревью PR и merge_days для PR, открытых до окна
+(используются в `src/repo_report.py`).
 
 ## 4. REJECTED — 110 строк, `data/rejected/*.json` (JSONL)
 
@@ -230,7 +241,7 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 | `repo_name` | string | Репозиторий (часть ключа) |
 | `pr_number` | bigint | Номер PR (часть ключа) |
 | `topic` | string | Тема репозитория (`FIRST(topic)` по событиям PR) |
-| `opened_at` | timestamp | Время события с `pr_action = opened` (min created_at); null, если PR открыт до окна |
+| `opened_at` | timestamp | Время создания PR: `COALESCE(min(pr_created_at), min(created_at события opened))`; с расширенной Silver это `payload.pull_request.created_at`, поэтому заполняется и для PR, открытых до окна |
 | `merged_at` | timestamp | `max(pr_merged_at)` по событиям PR; null, если не смержен |
 | `merged` | boolean | Был ли merge (`max(pr_merged) = true`) |
 | `merge_days` | int | `datediff(merged_at, opened_at)` — время жизни PR в днях; null, если нет `opened_at` или `merged_at` |

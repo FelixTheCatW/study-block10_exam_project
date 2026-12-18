@@ -17,7 +17,7 @@ uv sync
 ## Тесты
 
 ```
-uv run pytest -q                          # полный прогон (60 passed, 2 skipped)
+uv run pytest -q                          # полный прогон (63 passed, 2 skipped)
 uv run pytest -q -s                       # то же + печать замеров времени
 uv run pytest -q tests/test_config.py     # только конфиги
 ```
@@ -145,10 +145,11 @@ src/reconcile.py    сверки §10 → reports/final_report.json
 src/metrics.py      4 KPI §8.1 + signature §8.2 → baseline_kpi.json, metrics_dictionary.json
 src/charts.py       4 PNG (heatmap, pareto, slope, funnel) → reports/charts/
 src/report.py       bi_report.html (автономный), dashboard_spec, business_insights, report_config
+src/repo_report.py  отчёт по одному репозиторию: 9 крупных PNG + HTML с пояснениями (python -m src.repo_report owner/repo)
 src/orchestrator.py DAG всех стадий: task_log.jsonl, run_summary.json, timings.csv, alerts
 src/main.py         CLI: python -m src.main --stage <имя> | --full
 tests/              pytest: extract (локальный HTTP-сервер), конфиг, transform, quality, silver, marts,
-                    reconcile, metrics, report, orchestrator
+                    reconcile, metrics, report, orchestrator, repo_report
 data/raw/           сырые часовые файлы и манифест (не в git)
 data/clean, data/rejected, state/, reports/ — результаты стадий (не в git)
 ```
@@ -249,4 +250,70 @@ uv run python -m src.main --stage transform --simulate-failure 2025-01-15-3.json
 - Документы 10.11: docs/PROJECT_BRIEF.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACT.json,
   docs/ACCEPTANCE_CRITERIA.md (5 критериев), docs/DEFENSE_PLAN.md, reports/project_readiness.json
   (status ready, 23 артефакта, missing 0).
-- Зависимости: + matplotlib 3.11.2 (uv add matplotlib). Тесты: 60 passed, 2 skipped; ruff чисто.
+- Зависимости: + matplotlib 3.11.2 (uv add matplotlib). Тесты: 63 passed, 2 skipped; ruff чисто.
+
+
+## Репозиторный отчёт: генератор графиков по одному репозиторию (факт 18.12.2026)
+
+### Расширение Silver (23 колонки)
+
+- В CLEAN/Silver добавлены поля: `pr_created_at` (`payload.pull_request.created_at` — у PR/Review/ReviewComment),
+  `issue_number`, `issue_created_at` (`payload.issue.number` / `payload.issue.created_at` у IssuesEvent и
+  IssueCommentEvent), `review_state` (`payload.review.state` у PullRequestReviewEvent); `pr_number` теперь
+  берётся и для PullRequestReviewEvent / PullRequestReviewCommentEvent (`payload.pull_request.number`).
+- `pr_mart`: `opened_at = COALESCE(min(pr_created_at), min(created_at события opened))` — `merge_days` считается
+  и для PR, открытых до окна; строк стало 7 199 (было 6 870). Схема также в docs/DATA_DICTIONARY.md и
+  docs/DATA_CONTRACT.json (23 колонки).
+- Полный перепрогон transform: 97 мин (12:44:54 → 14:22:22), 831 файл, 150 007 clean / 110 rejected;
+  после него `--full` 44 с: quality PASS (WARN `payload_size_sane` 0,004911), silver 150 007, gold:
+  fact 150 007, dim_actor 34 680, pr_mart 7 199, reconcile passed 3/3; KPI/signature не изменились.
+- Уроки прогона: `SPARK_CORES=4` не ускорил чтение (4,6 задачи/мин против ~7–12 на 12 ядрах: суммарная
+  пропускная способность HDD не растёт, а время на задачу почти не падает); `SPARK_CORES=4 time uv ...` в bash
+  даёт `time: command not found` — `time` должно быть первым словом команды (или `date` до/после).
+
+### Запуск
+
+```
+uv run python -m src.repo_report pytorch/pytorch
+```
+
+Результат: `reports/repos/<owner__repo>/report.html` (автономный: CSS inline, PNG внутри base64) и 9 PNG
+размером 16×9″ (≈1614×926 px после обрезки полей): `01_activity`, `02_stars`, `03_pr_flow`, `04_pr_life`,
+`05_issue_sla`, `06_review`, `07_community`, `08_heatmap`, `09_anomaly`. К каждому графику в HTML —
+пояснение с числами этого репозитория.
+
+| # | График | Что показывает и зачем |
+|---|--------|------------------------|
+| 01 | Активность по категориям (stacked area) | из чего состоит «активность»; серая полоса — служебные Create/Delete, чтобы не путать автоматику с разработкой |
+| 02 | Звёзды и релизы | новые звёзды/день (столбцы) + накопленно (линия) + пунктир релизов с тегом: растёт ли аудитория ступенями |
+| 03 | PR-поток | opened / closed (все) / closed & merged по дням + хвост PR, открытых в окне и ещё не закрытых; закрытия «старых» PR в хвост не входят |
+| 04 | Время жизни PR до merge | гистограмма `datediff(merged_at, pull_request.created_at)` + n, медиана, p90 |
+| 05 | Время до первого ответа на issue | гистограмма часов от создания issue до первого комментария (issues, открытые в окне) + медиана/p90 |
+| 06 | Ревью PR | гистограмма часов до первого PullRequestReviewEvent (PR, созданные в окне) + исходы `review.state` |
+| 07 | Сообщество | роли акторов (коммиттеры / участники PR / пишущие в issues / только аудитория) + Pareto топ-15 акторов |
+| 08 | Тепловая карта | день недели × час UTC; в пояснении — пик, главный тип событий в пике, доля выходных |
+| 09 | Аномалии | дневные итоги против скользящей медианы ± 3·MAD (окно 7 дней), подписи выбросов |
+
+### Факт: pytorch/pytorch (35 дней, 60 780 событий)
+
+- Категории: служебные 35%, push 19%, PR 17%, issues 26%, звёзды 2%, форки 1%.
+- Звёзды: 1 223 (34,9/день), максимум 46 (2025-01-03); релиз v2.6.0 (29.01).
+- PR: открыто 1 505, закрыто 1 659 (из них PR из окна — 1 069), merged по флагу payload — 39;
+  хвост открытых PR из окна вырос с 7 до 436. Закрытий без флага merge — 1 620, чаще всего закрывали
+  pytorchmergebot (1 112) и github-actions[bot] (224): merge-бот закрывает PR, не выставляя merged,
+  поэтому «сырой» merge rate по флагу занижен (оговорка есть в пояснении к графику).
+- merge_days: n = 39, медиана 1 дн., p90 4 дн.
+- Issues: открыто 680, ответили 525 (77%); медиана до первого ответа 1,6 ч, p90 67,1 ч.
+- Ревью: получили 1 188 PR; медиана 5,0 ч, p90 83,7 ч; исходы approved 1 740, commented 2 392,
+  dismissed 25, changes_requested 148.
+- Сообщество: 2 461 актор; коммиттеры 113, участники PR 401, пишут в issues 945, только аудитория
+  1 430 (58%); доля событий от ботов 41%.
+- Heatmap: пик — Сб 02:00 UTC (1 132 события), из них DeleteEvent 818: еженедельная авточистка веток,
+  а не активность людей.
+- Аномалии: медиана 1 885 событий/день; выбросы 05.01 (473), 25.01 (619), 26.01 (719); пик 2 819
+  (09.01) — 1,5× медианы. День 2025-02-04 неполный (нет часов 15–23) — это оговорено в шапке отчёта.
+- Второй прогон для проверки граничных случаев — ollama/ollama (по конфигу тема transformers): 18 337
+  событий, 13 024 звезды (71%), ботов 0%, 14 716 акторов (92% — только аудитория), пик звёзд 1 294
+  (28.01), аномалия 28.01 — 1 627 (4,6× медианы), 04.02 — 495 (неполный день).
+- Тесты: tests/test_repo_report.py (2 теста: 9 графиков + автономный HTML с пояснениями; неизвестный
+  репозиторий → понятная ошибка), всего 63 passed, 2 skipped; ruff чисто.

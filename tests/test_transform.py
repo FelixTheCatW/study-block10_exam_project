@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+from datetime import datetime
 
 from src.checkpoint import mark_failed
 from src.transform import Transformer, raw_path
@@ -50,7 +51,15 @@ def make_cfg(tmp_path):
             "rejected": str(tmp_path / "rejected"),
             "state": str(tmp_path / "state"),
         },
-        "allowed_event_types": ["PushEvent", "WatchEvent"],
+        "allowed_event_types": [
+            "PushEvent",
+            "WatchEvent",
+            "PullRequestEvent",
+            "PullRequestReviewEvent",
+            "PullRequestReviewCommentEvent",
+            "IssuesEvent",
+            "IssueCommentEvent",
+        ],
         "topics_mapping": {"owner/alpha": "ml"},
     }
 
@@ -119,3 +128,62 @@ def test_transform_reprocesses_failed_file(tmp_path, spark):
     assert Transformer(spark, cfg).run()["files"] == 1
     ckpt = json.loads((tmp_path / "state" / "checkpoint.json").read_text(encoding="utf-8"))
     assert ckpt["files"]["2025-01-01-0.json.gz"]["status"] == "done"
+
+
+EXTRA_LINES = [
+    event(
+        id="p1",
+        type="PullRequestEvent",
+        created_at="2025-01-01T09:00:00Z",
+        payload={
+            "action": "opened",
+            "number": 11,
+            "pull_request": {"number": 11, "created_at": "2025-01-01T09:00:00Z", "merged": False},
+        },
+    ),
+    event(
+        id="p2",
+        type="PullRequestReviewEvent",
+        created_at="2025-01-01T10:00:00Z",
+        payload={
+            "action": "created",
+            "pull_request": {"number": 11, "created_at": "2025-01-01T09:00:00Z"},
+            "review": {"state": "approved"},
+        },
+    ),
+    event(
+        id="p3",
+        type="PullRequestReviewCommentEvent",
+        created_at="2025-01-01T10:30:00Z",
+        payload={"pull_request": {"number": 11, "created_at": "2025-01-01T09:00:00Z"}},
+    ),
+    event(
+        id="i1",
+        type="IssuesEvent",
+        created_at="2025-01-01T11:00:00Z",
+        payload={"action": "opened", "issue": {"number": 5, "created_at": "2025-01-01T11:00:00Z"}},
+    ),
+    event(
+        id="i2",
+        type="IssueCommentEvent",
+        created_at="2025-01-01T12:00:00Z",
+        payload={"action": "created", "issue": {"number": 5, "created_at": "2025-01-01T11:00:00Z"}},
+    ),
+]
+
+
+def test_transform_extracts_pr_issue_review_fields(tmp_path, spark):
+    cfg = make_cfg(tmp_path)
+    write_raw(tmp_path / "raw", "2025-01-01-0.json.gz", EXTRA_LINES)
+    write_manifest(tmp_path / "raw", ["2025-01-01-0.json.gz"])
+
+    Transformer(spark, cfg).run()
+
+    rows = {row.id: row for row in spark.read.parquet(cfg["paths"]["clean"]).collect()}
+    assert set(rows) == {"p1", "p2", "p3", "i1", "i2"}
+    assert (rows["p1"].pr_number, rows["p1"].pr_action, rows["p1"].pr_merged) == (11, "opened", False)
+    assert rows["p1"].pr_created_at == datetime(2025, 1, 1, 9)
+    assert (rows["p2"].pr_number, rows["p2"].review_state) == (11, "approved")
+    assert rows["p3"].pr_number == 11
+    assert rows["i1"].issue_number == 5 and rows["i1"].issue_action == "opened"
+    assert rows["i2"].issue_number == 5 and rows["i2"].issue_created_at == datetime(2025, 1, 1, 11)

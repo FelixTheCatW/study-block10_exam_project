@@ -9,7 +9,8 @@ CLEAN_DDL = (
     "id string, type string, created_at timestamp, event_date date, event_hour int, event_month string, "
     "actor_id bigint, actor_login string, repo_id bigint, repo_name string, org_login string, topic string, "
     "payload_size bigint, pr_action string, pr_number bigint, pr_merged boolean, pr_merged_at timestamp, "
-    "issue_action string, release_tag string"
+    "pr_created_at timestamp, issue_action string, issue_number bigint, issue_created_at timestamp, "
+    "release_tag string, review_state string"
 )
 
 
@@ -33,8 +34,12 @@ def clean_row(id, created_at, **kw):
         "pr_number": None,
         "pr_merged": None,
         "pr_merged_at": None,
+        "pr_created_at": None,
         "issue_action": None,
+        "issue_number": None,
+        "issue_created_at": None,
         "release_tag": None,
+        "review_state": None,
     }
     row.update(kw)
     return row

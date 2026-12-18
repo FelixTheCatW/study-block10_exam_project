@@ -77,11 +77,12 @@ def sql_queries() -> dict:
     pr_mart = """
     WITH agg AS (
         SELECT repo_name, pr_number, FIRST(topic) AS topic,
-            MIN(CASE WHEN pr_action = 'opened' THEN created_at END) AS opened_at,
+            COALESCE(MIN(pr_created_at), MIN(CASE WHEN pr_action = 'opened' THEN created_at END)) AS opened_at,
             MAX(pr_merged_at) AS merged_at,
             MAX(CASE WHEN pr_merged THEN 1 ELSE 0 END) = 1 AS merged
         FROM silver
-        WHERE type = 'PullRequestEvent' AND pr_number IS NOT NULL
+        WHERE type IN ('PullRequestEvent', 'PullRequestReviewEvent', 'PullRequestReviewCommentEvent')
+            AND pr_number IS NOT NULL
         GROUP BY repo_name, pr_number
     )
     SELECT repo_name, pr_number, topic, opened_at, merged_at, merged,
