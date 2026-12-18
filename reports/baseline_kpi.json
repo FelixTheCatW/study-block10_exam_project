@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-18T02:00:36Z",
+  "window": {
+    "start": "2025-01-01",
+    "end": "2025-02-04"
+  },
+  "kpi": {
+    "development_pulse": 26097.0571,
+    "community_engagement": 0.400488,
+    "contributor_breadth": 231.1825,
+    "topic_momentum": {
+      "cnn": 0.053476,
+      "diffusion": -0.374593,
+      "ml": -0.359101,
+      "transformers": -0.321325
+    }
+  },
+  "signature": {
+    "noise_ratio": 0.147946,
+    "discussion_ratio": 0.327911,
+    "pr_merge_rate": 0.413269,
+    "pr_merge_velocity_median_days": 1.0,
+    "commit_size_avg": 41.157,
+    "star_velocity_per_day": 840.6857,
+    "fork_to_pr_conversion": 1.330478,
+    "activity_concentration_top10": 0.359563,
+    "release_cadence_per_month": {
+      "2025-01": 27,
+      "2025-02": 1
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""CLI стадий transform и quality: python -m src.main --stage ..."""
+"""CLI стадий: python -m src.main --stage <имя> | --full"""
 
 from __future__ import annotations
 
@@ -7,28 +7,30 @@ from pathlib import Path
 
 from .checkpoint import mark_failed
 from .config import load_config
-from .quality import QualityGate
+from .orchestrator import STAGES, Orchestrator, run_stage
 from .spark_session import get_spark
-from .transform import Transformer
 
 
 def parse_args() -> argparse.Namespace:
     """Разобрать аргументы командной строки."""
     parser = argparse.ArgumentParser(prog="python -m src.main")
-    parser.add_argument("--stage", required=True, choices=["transform", "quality"])
+    parser.add_argument("--stage", choices=STAGES)
+    parser.add_argument("--full", action="store_true")
     parser.add_argument("--simulate-failure", metavar="FILE")
     return parser.parse_args()
 
 
 def main() -> int:
-    """Запустить стадию пайплайна по configs/pipeline_config.json."""
+    """Запустить стадию или весь DAG (--full) по configs/pipeline_config.json."""
     args = parse_args()
+    if not args.stage and not args.full:
+        raise SystemExit("укажите --stage или --full")
     cfg = load_config("pipeline_config")
     if args.simulate_failure:
         mark_failed(Path(cfg["paths"]["state"]) / "checkpoint.json", args.simulate_failure)
     spark = get_spark()
     try:
-        result = Transformer(spark, cfg).run() if args.stage == "transform" else QualityGate(spark, cfg).run()
+        result = Orchestrator(spark, cfg).run() if args.full else run_stage(args.stage, spark, cfg)
     finally:
         spark.stop()
     print(result)

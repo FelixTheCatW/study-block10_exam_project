@@ -260,6 +260,19 @@ study-block10_exam_project/
 | D9 | Transform/Silver — только mapped (D9=1) | 17.12.2026 | подтверждён |
 | D10 | 14 допустимых типов событий в конфиге (D10=1) | 17.12.2026 | подтверждён |
 | D11 | Окно 2025-01-01…2025-02-04, 840 файлов (D11=1) | 17.12.2026 | подтверждён |
+| D12 | Silver: партиции `event_month` (D12=1) | 17.12.2026 | подтверждён |
+| D13 | Silver: dynamic overwrite затронутых месяцев, NOOP без изменений (D13=1) | 17.12.2026 | подтверждён |
+| D14 | DWH §6 отдельными Parquet: fact_events + 5 dim_* в data/gold/dwh (D14=1) | 17.12.2026 | подтверждён |
+| D15 | merge_days = datediff(merged_at, opened_at), PR без opened → null (D15=1) | 17.12.2026 | подтверждён |
+| D16 | Сверки §10 в этом же этапе: reconcile.py + final_report.json (D16=1) | 17.12.2026 | подтверждён |
+| D17 | CLI: --stage silver\|gold\|reconcile в src/main.py (D17=1) | 17.12.2026 | подтверждён |
+| D18 | Графики — matplotlib (Agg), 4 PNG в reports/charts (heatmap/pareto/slope/funnel) | 18.12.2026 | принято |
+| D19 | bi_report.html автономный: CSS inline, PNG base64, без CDN | 18.12.2026 | принято |
+| D20 | Фильтры отчёта через reports/report_config.json (period, topic, repo) | 18.12.2026 | принято |
+| D21 | Extract в DAG — проверка покрытия RAW манифестом без сети (скачивание — CLI src.extract) | 18.12.2026 | принято |
+| D22 | Оркестратор: task_log.jsonl, run_summary.json, timings.csv, alerts.json; после Quality FAIL остальное skipped | 18.12.2026 | принято |
+| D23 | Документы 10.11 — статические md/json в docs/ + reports/project_readiness.json | 18.12.2026 | принято |
+| D24 | Отчёт `--full` в src/main.py; `--stage <имя>` для одиночных стадий | 18.12.2026 | принято |
 
 ---
 

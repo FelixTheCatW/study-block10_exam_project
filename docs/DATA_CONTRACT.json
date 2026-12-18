@@ -1,0 +1,117 @@
+{
+  "source": {
+    "name": "GH Archive",
+    "base_url": "https://data.gharchive.org/",
+    "format": "hourly gzip JSONL: YYYY-MM-DD-H.json.gz (hour без ведущего нуля)",
+    "window": {"start": "2025-01-01", "end": "2025-02-04"},
+    "services_expected": 840,
+    "files_in_manifest": 832,
+    "files_processed": 831,
+    "rows_total_in_window": 174996209
+  },
+  "raw_event": {
+    "notes": "плоская схема JsonFileFormat + PERMISSIVE + columnNameOfCorruptRecord=_corrupt",
+    "fields": [
+      "id: string", "type: string", "created_at: string (yyyy-MM-dd'T'HH:mm:ss'Z')",
+      "actor.id: bigint", "actor.login: string",
+      "repo.id: bigint", "repo.name: string",
+      "org.login: string",
+      "payload.size: bigint (PushEvent = число коммитов)",
+      "payload.action: string", "payload.number: bigint",
+      "payload.pull_request.merged: boolean", "payload.pull_request.merged_at: string",
+      "payload.release.tag_name: string"
+    ],
+    "scope_rule": "repo.name (trim+lower) IN topics_mapping OR repo.name IS NULL OR _corrupt IS NOT NULL",
+    "reject_reasons": [
+      "parse_error", "missing_required_field:id", "missing_required_field:type",
+      "missing_required_field:created_at", "missing_required_field:repo.name",
+      "missing_required_field:actor.login", "invalid_timestamp", "unknown_event_type"
+    ]
+  },
+  "layers": {
+    "raw": {
+      "path": "data/raw/YYYY-MM-DD/H.json.gz",
+      "manifest": "data/raw/raw_manifest.json (files[].sha256, bytes, rows_total, targets)",
+      "idempotency": "sha256 совпал → NOOP, HTTP не делается"
+    },
+    "clean": {
+      "path": "data/clean", "format": "parquet", "rows": 150007,
+      "columns": [
+        "id", "type", "created_at", "event_date", "event_hour", "event_month",
+        "actor_id", "actor_login", "repo_id", "repo_name", "org_login", "topic",
+        "payload_size", "pr_action", "pr_number", "pr_merged", "pr_merged_at",
+        "issue_action", "release_tag"
+      ]
+    },
+    "rejected": {
+      "path": "data/rejected", "format": "jsonl", "rows": 110,
+      "columns": ["id", "type", "created_at", "repo_name", "actor_login", "reject_reason", "raw", "_file"],
+      "breakdown": {"unknown_event_type": 110}
+    },
+    "silver": {
+      "path": "data/silver", "format": "parquet", "partition_by": "event_month",
+      "partitions": ["2025-01", "2025-02"], "rows": 150007,
+      "dedup": "row_number() over (partition by id order by created_at) = 1",
+      "unique_key": "id", "write_mode": "dynamic overwrite затронутых месяцев; NOOP по равенству id"
+    },
+    "gold": {
+      "path": "data/gold",
+      "dwh": {
+        "fact_events": "150007 строк, гранулярность одно событие = одна запись (колонки Silver)",
+        "dim_event_type": "type, category (push/pr/issue/watch/fork/release/other), 13 типов",
+        "dim_repo": "repo_id, repo_name, topic (26 строк)",
+        "dim_actor": "actor_id, actor_login, is_bot (34680 строк)",
+        "dim_date": "event_date, hour, day_of_week, month (831 строка)",
+        "dim_topic": "topic (4 строки)"
+      },
+      "marts": {
+        "daily_mart": {
+          "grain": "event_date × topic", "rows": 140,
+          "columns": ["event_date", "topic", "total_events", "push_events", "pr_events", "issue_events",
+                      "watch_events", "fork_events", "distinct_repos", "distinct_actors", "commits_sum"]
+        },
+        "repo_mart": {
+          "grain": "repo_name × event_date", "rows": 799,
+          "columns": ["repo_name", "event_date", "total_events", "noise_ratio", "discussion_ratio",
+                      "pr_opened", "pr_merged", "merge_rate", "avg_commit_size", "watch_events",
+                      "fork_events", "distinct_actors"]
+        },
+        "topic_mart": {
+          "grain": "topic × event_date", "rows": 140,
+          "columns": ["event_date", "topic", "total_events", "topic_share", "top_repo",
+                      "distinct_repos", "distinct_actors", "commits_sum"]
+        },
+        "actor_mart": {
+          "grain": "actor_login × topic", "rows": 36225,
+          "columns": ["actor_login", "topic", "total_events", "push_events", "pr_events",
+                      "issue_events", "rank_in_topic"]
+        },
+        "pr_mart": {
+          "grain": "repo_name × pr_number", "rows": 6870,
+          "columns": ["repo_name", "pr_number", "topic", "opened_at", "merged_at", "merged", "merge_days"],
+          "notes": "merge_days = datediff(merged_at, opened_at); PR без opened в окне → opened_at/merge_days = null"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "push_events": "type = PushEvent",
+    "pr_events": "type IN (PullRequestEvent, PullRequestReviewEvent, PullRequestReviewCommentEvent)",
+    "issue_events": "type IN (IssuesEvent, IssueCommentEvent)",
+    "discussion_ratio": "(IssuesEvent + IssueCommentEvent + PullRequestReviewEvent) / total_events",
+    "pr_opened": "PullRequestEvent action=opened",
+    "pr_merged": "PullRequestEvent action=closed AND pr_merged=true",
+    "merge_rate": "pr_merged / pr_opened (null при 0 opened)",
+    "commits_sum": "sum(payload_size WHERE type=PushEvent), 0 если пусто"
+  },
+  "quality_thresholds": {
+    "max_rejected_ratio": 0.05,
+    "max_null_ratio_required": 0.01,
+    "max_large_payload_ratio": 0.001
+  },
+  "reconcile": {
+    "final_report": "reports/final_report.json",
+    "checks": ["count_clean_silver_gold", "commits_sum", "uniqueness_dims"],
+    "baseline": {"count": 150007, "commits_sum": 913397, "distinct_repos": 26, "duplicate_ids": 0}
+  }
+}

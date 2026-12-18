@@ -1,0 +1,79 @@
+{
+  "generated_at": "2026-12-18T06:14:13Z",
+  "status": "ready",
+  "checks": [
+    {
+      "check": "quality_gate",
+      "status": "PASS",
+      "artifact": "reports/quality_log.json"
+    },
+    {
+      "check": "reconcile",
+      "status": "passed",
+      "artifact": "reports/final_report.json"
+    },
+    {
+      "check": "kpi_baseline",
+      "status": "present",
+      "artifact": "reports/baseline_kpi.json"
+    },
+    {
+      "check": "metrics_dictionary",
+      "status": "present",
+      "artifact": "reports/metrics_dictionary.json"
+    },
+    {
+      "check": "dashboard_spec",
+      "status": "present",
+      "artifact": "reports/dashboard_spec.json"
+    },
+    {
+      "check": "bi_report",
+      "status": "present",
+      "artifact": "reports/bi_report.html"
+    },
+    {
+      "check": "charts_png",
+      "status": "present",
+      "value": 4
+    },
+    {
+      "check": "task_log",
+      "status": "ok",
+      "artifact": "reports/task_log.jsonl"
+    },
+    {
+      "check": "docs",
+      "status": "present",
+      "value": 18
+    }
+  ],
+  "artifacts": [
+    "reports/quality_log.json",
+    "reports/alerts.json",
+    "reports/final_report.json",
+    "reports/baseline_kpi.json",
+    "reports/metrics_dictionary.json",
+    "reports/dashboard_spec.json",
+    "reports/business_insights.json",
+    "reports/report_config.json",
+    "reports/task_log.jsonl",
+    "reports/run_summary.json",
+    "reports/timings.csv",
+    "reports/bi_report.html",
+    "state/checkpoint.json",
+    "reports/charts\\funnel.png",
+    "reports/charts\\heatmap.png",
+    "reports/charts\\pareto.png",
+    "reports/charts\\slope.png",
+    "docs/PROJECT_BRIEF.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DATA_CONTRACT.json",
+    "docs/ACCEPTANCE_CRITERIA.md",
+    "docs/DEFENSE_PLAN.md",
+    "README.md",
+    "docs/DATA_DICTIONARY.md",
+    "docs/SCHEMA_PROMPT.md"
+  ],
+  "missing": []
+}
