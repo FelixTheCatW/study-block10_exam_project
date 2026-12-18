@@ -11,9 +11,10 @@ if not os.environ.get("HADOOP_HOME"):
 
 
 def get_spark() -> SparkSession:
-    """Создать локальный SparkSession (12 ядер, без UI)."""
+    """Создать локальный SparkSession (12 ядер или SPARK_CORES, без UI)."""
+    cores = os.environ.get("SPARK_CORES", "12")
     return (
-        SparkSession.builder.master("local[12]")
+        SparkSession.builder.master(f"local[{cores}]")
         .appName("gh-archive-etl")
         .config("spark.ui.enabled", "false")
         .config("spark.sql.shuffle.partitions", "24")

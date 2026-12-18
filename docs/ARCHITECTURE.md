@@ -34,7 +34,7 @@ reports/* (артефакты); оркестрация — src/orchestrator.py (
 | `src/extract.py` | скачивание часовых файлов, манифест (sha256/размер/строки), фильтрация по цели, CLI |
 | `src/spark_session.py` | локальный `SparkSession` (local[12], UI off, shuffle 24, HADOOP_HOME) |
 | `src/checkpoint.py` | `state/checkpoint.json`: статусы файлов, pending, mark_failed |
-| `src/transform.py` | RAW → CLEAN/REJECTED, причины отказов, checkpoint, NOOP |
+| `src/transform.py` | RAW → CLEAN/REJECTED (23 колонки Silver: + pr_created_at, issue_number, issue_created_at, review_state), причины отказов, checkpoint, NOOP |
 | `src/quality.py` | 6 правил §4.3, журнал и алерты, FAIL-статус |
 | `src/silver.py` | дедуп id, `partitionBy(event_month)`, dynamic overwrite, NOOP |
 | `src/dwh.py` | fact_events + dim_* (категории типов, is_bot) |
@@ -44,6 +44,7 @@ reports/* (артефакты); оркестрация — src/orchestrator.py (
 | `src/charts.py` | 4 PNG (matplotlib, Agg) |
 | `src/report.py` | HTML-отчёт без CDN (base64 PNG), фильтры topic/repo, insights |
 | `src/orchestrator.py` | DAG, run_stage, task_log.jsonl, run_summary.json, timings.csv, alerts |
+| `src/repo_report.py` | отчёт по одному репозиторию: 9 PNG + автономный HTML с пояснениями; CLI `python -m src.repo_report owner/repo` |
 | `src/main.py` | CLI: `--stage <имя>` и `--full` |
 
 ## Конфигурация

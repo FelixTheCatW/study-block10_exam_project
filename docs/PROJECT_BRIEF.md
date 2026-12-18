@@ -50,7 +50,8 @@ uv run pytest -q                                               # 60 passed, 2 sk
 `reports/`: `quality_log.json`, `alerts.json`, `final_report.json`, `baseline_kpi.json`,
 `metrics_dictionary.json`, `dashboard_spec.json`, `business_insights.json`, `report_config.json`,
 `task_log.jsonl`, `run_summary.json`, `timings.csv`, `bi_report.html`, `charts/*.png`,
-`project_readiness.json`; `state/checkpoint.json`.
+`project_readiness.json`, `repos/<owner__repo>/report.html` + 9 PNG (отчёт по одному репозиторию,
+`python -m src.repo_report owner/repo`, пример — `pytorch/pytorch`); `state/checkpoint.json`.
 
 ## Документация
 
@@ -64,6 +65,6 @@ uv run pytest -q                                               # 60 passed, 2 sk
 - Объём малый для выводов об ускорениях Spark (10.7): рассуждения о `repartition`/`broadcast`
   на 150 тыс. строк не доказываются — зафиксировано в README и `timings.csv`.
 - `payload_size` берётся только у PushEvent (payload.size = число коммитов).
-- PR без `action=opened` в окне: `opened_at`/`merge_days` = null, `merged` = true.
+- `merge_days` считается только когда есть и `pr_merged_at`, и `pr_created_at` (payload); «сырой» merge rate по флагу `merged` занижен для репозиториев со служебным merge-ботом (pytorch: pytorchmergebot закрывает PR без флага).
 - Topic Momentum — DoD (D5), последний день окна неполный.
 - Сбой/недоступность `data.gharchive.org`: 9 часов 2025-02-04 не докачаны.

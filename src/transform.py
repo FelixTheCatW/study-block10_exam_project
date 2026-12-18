@@ -32,9 +32,21 @@ SCHEMA = StructType(
                     StructField(
                         "pull_request",
                         StructType(
-                            [StructField("merged", BooleanType()), StructField("merged_at", StringType())]
+                            [
+                                StructField("number", LongType()),
+                                StructField("created_at", StringType()),
+                                StructField("merged", BooleanType()),
+                                StructField("merged_at", StringType()),
+                            ]
                         ),
                     ),
+                    StructField(
+                        "issue",
+                        StructType(
+                            [StructField("number", LongType()), StructField("created_at", StringType())]
+                        ),
+                    ),
+                    StructField("review", StructType([StructField("state", StringType())])),
                     StructField("release", StructType([StructField("tag_name", StringType())])),
                 ]
             ),
@@ -108,6 +120,10 @@ def clean_frame(df, cfg: dict):
     )
     repo = F.lower(F.trim(F.col("repo.name")))
     pr = F.col("type") == "PullRequestEvent"
+    pr_any = F.col("type").isin(
+        ["PullRequestEvent", "PullRequestReviewEvent", "PullRequestReviewCommentEvent"]
+    )
+    issue = F.col("type").isin(["IssuesEvent", "IssueCommentEvent"])
     return df.filter(F.col("_reason").isNull()).select(
         F.col("id"),
         F.col("type"),
@@ -123,11 +139,21 @@ def clean_frame(df, cfg: dict):
         topics[repo].alias("topic"),
         F.when(F.col("type") == "PushEvent", F.col("payload.size")).alias("payload_size"),
         F.when(pr, F.col("payload.action")).alias("pr_action"),
-        F.when(pr, F.col("payload.number")).alias("pr_number"),
+        F.when(pr_any, F.coalesce(F.col("payload.number"), F.col("payload.pull_request.number"))).alias(
+            "pr_number"
+        ),
         F.when(pr, F.col("payload.pull_request.merged")).alias("pr_merged"),
         F.when(pr, F.to_timestamp(F.col("payload.pull_request.merged_at"), TS_FORMAT)).alias("pr_merged_at"),
+        F.when(pr_any, F.to_timestamp(F.col("payload.pull_request.created_at"), TS_FORMAT)).alias(
+            "pr_created_at"
+        ),
         F.when(F.col("type") == "IssuesEvent", F.col("payload.action")).alias("issue_action"),
+        F.when(issue, F.col("payload.issue.number")).alias("issue_number"),
+        F.when(issue, F.to_timestamp(F.col("payload.issue.created_at"), TS_FORMAT)).alias("issue_created_at"),
         F.when(F.col("type") == "ReleaseEvent", F.col("payload.release.tag_name")).alias("release_tag"),
+        F.when(F.col("type") == "PullRequestReviewEvent", F.col("payload.review.state")).alias(
+            "review_state"
+        ),
         F.col("_file"),
     )
 
