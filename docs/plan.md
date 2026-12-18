@@ -260,6 +260,12 @@ study-block10_exam_project/
 | D9 | Transform/Silver — только mapped (D9=1) | 17.12.2026 | подтверждён |
 | D10 | 14 допустимых типов событий в конфиге (D10=1) | 17.12.2026 | подтверждён |
 | D11 | Окно 2025-01-01…2025-02-04, 840 файлов (D11=1) | 17.12.2026 | подтверждён |
+| D12 | Silver: партиции `event_month` (D12=1) | 17.12.2026 | подтверждён |
+| D13 | Silver: dynamic overwrite затронутых месяцев, NOOP без изменений (D13=1) | 17.12.2026 | подтверждён |
+| D14 | DWH §6 отдельными Parquet: fact_events + 5 dim_* в data/gold/dwh (D14=1) | 17.12.2026 | подтверждён |
+| D15 | merge_days = datediff(merged_at, opened_at), PR без opened → null (D15=1) | 17.12.2026 | подтверждён |
+| D16 | Сверки §10 в этом же этапе: reconcile.py + final_report.json (D16=1) | 17.12.2026 | подтверждён |
+| D17 | CLI: --stage silver\|gold\|reconcile в src/main.py (D17=1) | 17.12.2026 | подтверждён |
 
 ---
 

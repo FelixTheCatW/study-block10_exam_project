@@ -17,7 +17,7 @@ uv sync
 ## Тесты
 
 ```
-uv run pytest -q                          # полный прогон (46 passed, 2 skipped)
+uv run pytest -q                          # полный прогон (54 passed, 2 skipped)
 uv run pytest -q -s                       # то же + печать замеров времени
 uv run pytest -q tests/test_config.py     # только конфиги
 ```
@@ -136,8 +136,12 @@ src/spark_session.py локальный SparkSession (local[12], HADOOP_HOME)
 src/checkpoint.py   state/checkpoint.json: load/save/pending/mark_failed
 src/transform.py    Transformer: RAW → CLEAN (Parquet) / REJECTED (JSONL), §4.2
 src/quality.py      QualityGate: 6 правил §4.3 → quality_log.json, alerts.json
-src/main.py         CLI стадий: python -m src.main --stage transform|quality
-tests/              pytest: extract (локальный HTTP-сервер), конфиг, transform, quality
+src/silver.py       Silver Parquet §4.4: дедуп по id, dynamic overwrite партиций event_month
+src/dwh.py          DWH §6: fact_events + dim_event_type/repo/actor/date/topic (data/gold/dwh)
+src/marts.py        Gold-витрины §4.5 (Spark SQL по temp view silver): daily/repo/topic/actor/pr_mart
+src/reconcile.py    сверки §10 → reports/final_report.json
+src/main.py         CLI стадий: python -m src.main --stage transform|quality|silver|gold|reconcile
+tests/              pytest: extract (локальный HTTP-сервер), конфиг, transform, quality, silver, marts, reconcile
 data/raw/           сырые часовые файлы и манифест (не в git)
 data/clean, data/rejected, state/, reports/ — результаты стадий (не в git)
 ```
@@ -158,6 +162,17 @@ uv run python -m src.main --stage transform --simulate-failure 2025-01-15-3.json
 - `quality` считает 6 правил (`rejected_ratio`, `duplicate_ids`, `null_ratio_required`,
   `payload_size_sane`, `clean_not_empty`, `time_window`) → `reports/quality_log.json` и
   `reports/alerts.json`; статус `FAIL` (при `rejected_ratio` > 5 % или пустом CLEAN).
+- `silver` дедуплицирует CLEAN по `id` (`row_number() over (partition by id order by created_at)` = 1),
+  пишет `data/silver` Parquet с `partitionBy("event_month")` в режиме dynamic overwrite
+  (перезаписываются только месяцы из нового набора; без изменений — NOOP `status: noop`).
+- `gold` строит DWH (`data/gold/dwh/`: `fact_events` + `dim_event_type` (push/pr/issue/watch/fork/
+  release/other), `dim_repo`, `dim_actor` (+ `is_bot`), `dim_date` (event_date, hour, day_of_week,
+  month), `dim_topic`) и 5 витрин в `data/gold/<имя>/`: `daily_mart`, `repo_mart`, `topic_mart`,
+  `actor_mart`, `pr_mart` (Spark SQL, temp view `silver`). `merge_days = datediff(merged_at,
+  opened_at)`; PR без `action=opened` в окне → `opened_at`/`merge_days` = null, `merged` = true.
+- `reconcile` считает 3 сверки §10 (count CLEAN=Silver=витрины; сумма `payload_size` PushEvent =
+  `commits_sum`; distinct repo + отсутствие дублей id) → `reports/final_report.json`
+  (`check`, `expected`, `actual`, `status`).
 
 ## Прогон по окну 2025-01-01…2025-02-04 (факт)
 
@@ -178,3 +193,18 @@ uv run python -m src.main --stage transform --simulate-failure 2025-01-15-3.json
   (прогрев кеша); (2) `repartition(N, "event_date")` вместо `partitionBy` — партиционированная
   запись с 831 задачей плодит десятки тысяч мелофайлов и вязнет на winutils; (3) HDD D: даёт
   ~28 МБ/с последовательно и ~10 МБ/с при 12 параллельных gz-задачах — отсюда 89 мин.
+
+## Этап 3: Silver, DWH, Gold-витрины и сверки (факт 17.12.2026)
+
+- `silver`: CLEAN 150 007 → Silver 150 007 (дублей id 0), партиции `event_month=2025-01`, `event_month=2025-02`;
+  повторный запуск — NOOP (`{'rows': 0, 'partitions': 0, 'status': 'noop'}`), 19 с.
+- `gold` (30 с): `fact_events` 150 007; `dim_event_type` 13 типов; `dim_repo` 26; `dim_actor` 34 680;
+  `dim_date` 831 (пар date×hour); `dim_topic` 4; витрины: `daily_mart` 140, `repo_mart` 799,
+  `topic_mart` 140, `actor_mart` 36 225, `pr_mart` 6 870.
+- `reconcile` (18 с): PASS, 3/3 — count 150 007 (CLEAN/Silver/daily_mart/topic_mart);
+  commits_sum 913 397 (PushEvent payload_size = daily_mart = topic_mart); 26 репо = dim_repo, дублей id 0.
+- Определения: `push_events` = PushEvent; `pr_events` = PullRequestEvent + PullRequestReview(Comment)Event;
+  `issue_events` = IssuesEvent + IssueCommentEvent; `discussion_ratio` = (IssuesEvent + IssueCommentEvent +
+  PullRequestReviewEvent)/все; `pr_opened` = PullRequestEvent action=opened; `pr_merged` = PullRequestEvent
+  action=closed & pr_merged; `merge_rate` = pr_merged/pr_opened (null при 0 открытых); `commits_sum` =
+  sum(payload_size) PushEvent (0 если пусто).
