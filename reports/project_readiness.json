@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T06:14:13Z",
+  "generated_at": "2026-12-19T16:55:00Z",
   "status": "ready",
   "checks": [
     {
@@ -38,6 +38,18 @@
       "value": 4
     },
     {
+      "check": "repo_report",
+      "status": "present",
+      "value": 9,
+      "artifact": "reports/repos/pytorch__pytorch/report.html"
+    },
+    {
+      "check": "run_repo_demo",
+      "status": "present",
+      "value": 62331,
+      "artifact": "reports/runs/pytorch__pytorch/repo_report/report.html"
+    },
+    {
       "check": "task_log",
       "status": "ok",
       "artifact": "reports/task_log.jsonl"
@@ -45,35 +57,48 @@
     {
       "check": "docs",
       "status": "present",
-      "value": 18
+      "value": 9
     }
   ],
   "artifacts": [
-    "reports/quality_log.json",
-    "reports/alerts.json",
-    "reports/final_report.json",
-    "reports/baseline_kpi.json",
-    "reports/metrics_dictionary.json",
-    "reports/dashboard_spec.json",
-    "reports/business_insights.json",
-    "reports/report_config.json",
-    "reports/task_log.jsonl",
-    "reports/run_summary.json",
-    "reports/timings.csv",
-    "reports/bi_report.html",
-    "state/checkpoint.json",
-    "reports/charts\\funnel.png",
-    "reports/charts\\heatmap.png",
-    "reports/charts\\pareto.png",
-    "reports/charts\\slope.png",
-    "docs/PROJECT_BRIEF.md",
+    "README.md",
+    "docs/ACCEPTANCE_CRITERIA.md",
     "docs/ARCHITECTURE.md",
     "docs/DATA_CONTRACT.json",
-    "docs/ACCEPTANCE_CRITERIA.md",
-    "docs/DEFENSE_PLAN.md",
-    "README.md",
     "docs/DATA_DICTIONARY.md",
-    "docs/SCHEMA_PROMPT.md"
+    "docs/DEFENSE_PLAN.md",
+    "docs/PROJECT_BRIEF.md",
+    "docs/SCHEMA_PROMPT.md",
+    "docs/plan.md",
+    "docs/schemes/01_star_dwh.png",
+    "docs/schemes/02_gold_marts.png",
+    "docs/schemes/03_pipeline.png",
+    "docs/schemes/04_repo_flow.png",
+    "docs/schemes/05_reports_map.png",
+    "docs/schemes/06_overview.png",
+    "docs/schemes/README.md",
+    "reports/alerts.json",
+    "reports/baseline_kpi.json",
+    "reports/bi_report.html",
+    "reports/business_insights.json",
+    "reports/charts/funnel.png",
+    "reports/charts/heatmap.png",
+    "reports/charts/pareto.png",
+    "reports/charts/slope.png",
+    "reports/dashboard_spec.json",
+    "reports/final_report.json",
+    "reports/metrics_dictionary.json",
+    "reports/quality_log.json",
+    "reports/report_config.json",
+    "reports/repos/ollama__ollama/report.html",
+    "reports/repos/pytorch__pytorch/report.html",
+    "reports/run_summary.json",
+    "reports/runs/pytorch__pytorch/bi_report.html",
+    "reports/runs/pytorch__pytorch/repo_report/report.html",
+    "reports/runs/pytorch__pytorch/run_summary.json",
+    "reports/task_log.jsonl",
+    "reports/timings.csv",
+    "state/checkpoint.json"
   ],
   "missing": []
 }

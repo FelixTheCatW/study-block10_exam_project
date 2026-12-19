@@ -1,0 +1,37 @@
+{
+  "generated_at": "2026-12-19T13:06:14Z",
+  "status": "passed",
+  "checks": [
+    {
+      "check": "count_clean_silver_gold",
+      "expected": 62331,
+      "actual": {
+        "silver": 62331,
+        "daily_mart": 62331,
+        "topic_mart": 62331
+      },
+      "status": "passed"
+    },
+    {
+      "check": "commits_sum",
+      "expected": 764878,
+      "actual": {
+        "daily_mart": 764878,
+        "topic_mart": 764878
+      },
+      "status": "passed"
+    },
+    {
+      "check": "uniqueness_dims",
+      "expected": {
+        "distinct_repos_silver": 1,
+        "duplicate_ids": 0
+      },
+      "actual": {
+        "dim_repo": 1,
+        "duplicate_ids": 0
+      },
+      "status": "passed"
+    }
+  ]
+}

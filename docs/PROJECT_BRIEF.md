@@ -5,11 +5,15 @@
 Воспроизводимый ETL/BI-пайплайн по потоку событий GitHub (GH Archive): RAW → CLEAN/REJECTED →
 Quality Gate → Silver Parquet → DWH/Gold-витрины → KPI + PNG + HTML-отчёт + сверки.
 
+![Обзор проекта](schemes/06_overview.png)
+
 ## Источник и объём
 
 - Источник: `https://data.gharchive.org/` (оригинал), часовые файлы `YYYY-MM-DD-H.json.gz`.
-- Окно: 2025-01-01 … 2025-02-04 (35 суток, 840 часовых файлов; обработано 831 — нет часов
-  2025-02-04 h15–23 из-за троттлинга хоста, они подхватятся при следующем transform).
+- Окно: 2025-01-01 … 2025-02-04 (35 суток, 840 часовых файлов; базовый прогон обработал 831 — нет часов
+  2025-02-04 h15–23 из-за троттлинга хоста; 9 часов были докачаны 19.12.2026 для полного прогона
+  `run_repo pytorch/pytorch --start 2025-01-01 --end 2025-02-04` (840 файлов, 62 331 событие, отчёты в
+  `reports/runs/pytorch__pytorch/`) и затем удалены из `data/raw`; базовый прогон и все числа ниже — на 831 файле).
 - RAW: 74 ГБ (HDD, чтение ~89 мин на 12 gz-задачах), 174 996 209 строк в манифесте.
 - Репозитории: 26 (14 из спецификации + 12 активных), 4 темы: ml, transformers, cnn, diffusion
   (`topics_mapping` в `configs/pipeline_config.json`).
@@ -21,10 +25,12 @@ Quality Gate → Silver Parquet → DWH/Gold-витрины → KPI + PNG + HTML
 |---|---|---|---|
 | RAW | `data/raw/YYYY-MM-DD/H.json.gz` + `raw_manifest.json` | gz JSONL | 831 файл, 74 ГБ |
 | REJECTED | `data/rejected/` | JSONL (`reject_reason`) | 110 строк |
-| CLEAN | `data/clean/` | Parquet, 16 файлов | 150 007 строк |
-| SILVER | `data/silver/event_month=YYYY-MM/` | Parquet, 2 партиции | 150 007 строк |
-| DWH | `data/gold/dwh/` | Parquet: fact_events + 5 dim_* | fact 150 007 |
-| GOLD | `data/gold/<mart>/` | Parquet: 5 витрин | 140 / 799 / 140 / 36 225 / 6 870 |
+| CLEAN | `data/clean/` | Parquet, 13 файлов | 150 007 строк |
+| SILVER | `data/silver/event_month=YYYY-MM/` | Parquet, 2 партиции, 23 колонки | 150 007 строк |
+| DWH | `data/gold/dwh/` | Parquet: fact_events (23 колонки) + 5 dim_* (13 / 26 / 34 680 / 831 / 4) | fact 150 007 |
+| GOLD | `data/gold/<mart>/` | Parquet: 5 витрин | 140 / 799 / 140 / 36 225 / 7 199 |
+
+![Пайплайн слоёв](schemes/03_pipeline.png)
 
 ## KPI (baseline, 2025-01-01…2025-02-04)
 
@@ -40,9 +46,11 @@ Quality Gate → Silver Parquet → DWH/Gold-витрины → KPI + PNG + HTML
 ```
 uv sync
 uv run python -m src.extract --config pipeline_config          # скачивание (сеть, NOOP при наличии)
-uv run python -m src.main --full                               # весь DAG, ~44 с (Spark 12 ядер)
+uv run python -m src.main --full                               # весь DAG (9 стадий), ~44 с (Spark 12 ядер)
 uv run python -m src.main --stage silver|gold|reconcile|metrics|charts|report
-uv run pytest -q                                               # 60 passed, 2 skipped
+uv run python -m src.repo_report pytorch/pytorch               # отчёт по одному репозиторию (9 PNG + HTML)
+uv run python -m src.run_repo pytorch/pytorch --start 2025-01-01 --end 2025-01-02  # весь цикл по одному репо
+uv run pytest -q                                               # 70 passed, 2 skipped
 ```
 
 ## Артефакты
@@ -50,15 +58,23 @@ uv run pytest -q                                               # 60 passed, 2 sk
 `reports/`: `quality_log.json`, `alerts.json`, `final_report.json`, `baseline_kpi.json`,
 `metrics_dictionary.json`, `dashboard_spec.json`, `business_insights.json`, `report_config.json`,
 `task_log.jsonl`, `run_summary.json`, `timings.csv`, `bi_report.html`, `charts/*.png`,
-`project_readiness.json`, `repos/<owner__repo>/report.html` + 9 PNG (отчёт по одному репозиторию,
-`python -m src.repo_report owner/repo`, пример — `pytorch/pytorch`); `state/checkpoint.json`.
+`project_readiness.json`;
+`reports/repos/<owner__repo>/report.html` + 9 PNG (`python -m src.repo_report owner/repo`: `pytorch/pytorch` —
+60 780 событий, 35 дней, report.html 1,17 МБ; `ollama/ollama` — 18 337 событий);
+`reports/runs/<owner__repo>/` — полный цикл по одному репозиторию (`python -m src.run_repo owner/repo
+[--start --end] [--base-url]`; демо `pytorch/pytorch` 2025-01-01…2025-01-02 — 2 021 событие, `bi_report.html`,
+`charts/*.png`, `repo_report/report.html` + 9 PNG, `final_report.json` и др.);
+`data/runs/<owner__repo>/` — изолированные clean/rejected/silver/gold/state; `state/checkpoint.json`.
 
 ## Документация
 
 `docs/DATA_DICTIONARY.md` — описание всех таблиц и полей БД (что означает и зачем каждое поле) и
-схема-звезда/снежинка: факт `fact_events` + 5 измерений (`dim_event_type`, `dim_repo` → `dim_topic`,
-`dim_actor`, `dim_date`, `dim_topic`) + 5 Gold-витрин. Остальное: `ARCHITECTURE.md`,
-`DATA_CONTRACT.json`, `ACCEPTANCE_CRITERIA.md`, `DEFENSE_PLAN.md`, `README.md`.
+схема-звезда/снежинка: факт `fact_events` (23 колонки) + 5 измерений (`dim_event_type`, `dim_repo` → `dim_topic`,
+`dim_actor`, `dim_date`, `dim_topic`) + 5 Gold-витрин (включая `pr_mart` 7 199).
+`docs/SCHEMA_PROMPT.md` — промпты для генерации схем-изображений (Nano Banana Pro / Gemini 3 Pro Image и
+аналоги): 6 листов 16:9 — звезда DWH, Gold-витрины, пайплайн, цикл по репозиторию, карта отчётов, обзор;
+плюс правка одной репликой, советы и чек-лист приёмки; готовые картинки — в `docs/schemes/`. Остальное: `ARCHITECTURE.md`,
+`DATA_CONTRACT.json`, `ACCEPTANCE_CRITERIA.md`, `DEFENSE_PLAN.md`, `plan.md` (решения D1–D28), `README.md`.
 
 ## Ограничения
 
@@ -67,4 +83,14 @@ uv run pytest -q                                               # 60 passed, 2 sk
 - `payload_size` берётся только у PushEvent (payload.size = число коммитов).
 - `merge_days` считается только когда есть и `pr_merged_at`, и `pr_created_at` (payload); «сырой» merge rate по флагу `merged` занижен для репозиториев со служебным merge-ботом (pytorch: pytorchmergebot закрывает PR без флага).
 - Topic Momentum — DoD (D5), последний день окна неполный.
-- Сбой/недоступность `data.gharchive.org`: 9 часов 2025-02-04 не докачаны.
+- Сбой/недоступность `data.gharchive.org`: 9 часов 2025-02-04 h15–23 не входили в базовый прогон
+  (докачаны 19.12.2026 для полного прогона pytorch/pytorch на 840 файлах, затем удалены из `data/raw` —
+  базовый срез 831/150 007 воспроизводим); в отдельные периоды хост
+  отдаёт ~0,45 КБ/с на соединение (новые даты из него за разумное время не скачать), HF-зеркало
+  2025-06-01…07 — ~8 МБ/с.
+- Тестовый аккаунт владельца (FelixTheCatW): в окне 2025-01-01…2025-02-04 и на HF-зеркале 2025-06-01…07
+  событий 0 (скан всех файлов) — демо-прогон `run_repo` сделан на `pytorch/pytorch`. В 2026 декабрьский поток
+  GH Archive деградирован (у `study-etl` за 1–16.12 одно событие → Quality FAIL); полноценный архив 2026 —
+  апрель–июнь (`ai-diploma-konys_yl88` — 19 событий 12–29.04.2026; `infomath-study` — 14 событий 7.06–2.07.2026).
+- Для среза одного репозитория порог `max_rejected_ratio` ослаблен до 0,5 (в REJECTED попадают и глобальные
+  битые строки raw; остальные правила качества без изменений).

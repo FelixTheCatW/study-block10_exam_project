@@ -16,6 +16,7 @@ __all__ = [
     "ConfigError",
     "load_config",
     "load_repositories",
+    "repo_slug",
     "resolve_config_path",
 ]
 
@@ -52,6 +53,11 @@ def load_config(name: str, config_dir: Path | str | None = None) -> dict:
     if not isinstance(data, dict):
         raise ConfigError(f"Конфиг {path} должен быть JSON-объектом")
     return data
+
+
+def repo_slug(repo: str) -> str:
+    """Имя каталога для репозитория: owner/name → owner__name в нижнем регистре."""
+    return repo.strip().lower().replace("/", "__")
 
 
 def load_repositories(name: str, config_dir: Path | str | None = None) -> list[tuple[str, str]]:

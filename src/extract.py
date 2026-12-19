@@ -47,6 +47,7 @@ __all__ = [
     "GHArchiveDownloader",
     "SourceError",
     "download_from_config",
+    "download_missing_raw",
     "parse_target",
 ]
 
@@ -535,6 +536,48 @@ def download_from_config(
         )
         results[repo] = downloader.run()
     return results
+
+
+def download_missing_raw(cfg: dict) -> dict:
+    """Докачать в RAW часовые файлы окна конфига, которых нет или у которых другой sha256."""
+    window = cfg["source"]["window"]
+    dl = GHArchiveDownloader(
+        "raw/hourly",
+        window["start"],
+        window["end"],
+        base_url=cfg["source"]["base_url"],
+        raw_dir=cfg["paths"]["raw"],
+        hours=cfg["source"]["hours"] or range(24),
+        timeout=180.0,
+        retries=3,
+    )
+    manifest = dl._load_manifest()
+    entries = manifest.setdefault("files", {})
+    downloaded, skipped, total_bytes = 0, 0, 0
+    for day, hour, name in dl.iter_hourly_files():
+        raw_path = dl._raw_path(day, hour)
+        url = dl._url(name)
+        entry = entries.setdefault(name, {})
+        sha = dl._sha256(raw_path) if raw_path.exists() else None
+        if sha is not None and entry.get("sha256") == sha:
+            skipped += 1
+            continue
+        sha, size = dl._download(url, raw_path)
+        entry.update(
+            {
+                "url": url,
+                "path": f"{day.isoformat()}/{hour}.json.gz",
+                "bytes": raw_path.stat().st_size,
+                "sha256": sha,
+                "status": "downloaded",
+                "updated_at": _utcnow_iso(),
+            }
+        )
+        downloaded += 1
+        total_bytes += size
+        dl._save_manifest(manifest)
+    dl._save_manifest(manifest)
+    return {"files": downloaded + skipped, "downloaded": downloaded, "skipped": skipped, "bytes": total_bytes}
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:

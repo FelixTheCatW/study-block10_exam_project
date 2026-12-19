@@ -1,0 +1,38 @@
+[
+  {
+    "rule": "rejected_ratio",
+    "value": 0.97561,
+    "threshold": 0.5,
+    "status": "FAIL"
+  },
+  {
+    "rule": "silver",
+    "status": "SKIPPED",
+    "value": {}
+  },
+  {
+    "rule": "gold",
+    "status": "SKIPPED",
+    "value": {}
+  },
+  {
+    "rule": "reconcile",
+    "status": "SKIPPED",
+    "value": {}
+  },
+  {
+    "rule": "metrics",
+    "status": "SKIPPED",
+    "value": {}
+  },
+  {
+    "rule": "charts",
+    "status": "SKIPPED",
+    "value": {}
+  },
+  {
+    "rule": "report",
+    "status": "SKIPPED",
+    "value": {}
+  }
+]

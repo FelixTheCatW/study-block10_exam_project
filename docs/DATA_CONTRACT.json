@@ -24,10 +24,15 @@
       "repo.name: string",
       "org.login: string",
       "payload.size: bigint (PushEvent = число коммитов)",
-      "payload.action: string",
+      "payload.action: string (opened/closed/created/…)",
       "payload.number: bigint",
       "payload.pull_request.merged: boolean",
+      "payload.pull_request.number: bigint (PR-события и review-события: payload.pull_request.number)",
       "payload.pull_request.merged_at: string",
+      "payload.pull_request.created_at: string",
+      "payload.issue.number: bigint (IssuesEvent, IssueCommentEvent)",
+      "payload.issue.created_at: string (IssuesEvent, IssueCommentEvent)",
+      "payload.review.state: string (PullRequestReviewEvent)",
       "payload.release.tag_name: string"
     ],
     "scope_rule": "repo.name (trim+lower) IN topics_mapping OR repo.name IS NULL OR _corrupt IS NOT NULL",
@@ -192,7 +197,7 @@
         },
         "pr_mart": {
           "grain": "repo_name × pr_number",
-          "rows": 6870,
+          "rows": 7199,
           "columns": [
             "repo_name",
             "pr_number",
@@ -202,7 +207,7 @@
             "merged",
             "merge_days"
           ],
-          "notes": "opened_at = COALESCE(min(pr_created_at), min(opened event created_at)); merge_days = datediff(merged_at, opened_at); PR без opened в окне → merge_days = null; строки из PullRequestEvent/ReviewEvent/ReviewCommentEvent"
+          "notes": "opened_at = COALESCE(min(pr_created_at), min(created_at события action=opened)) — заполняется и для PR, открытых до окна; merge_days = datediff(merged_at, opened_at); строки из PullRequestEvent/ReviewEvent/ReviewCommentEvent; merged=true — 2162, merge_days заполнен у 2162"
         }
       }
     }
@@ -234,6 +239,59 @@
       "commits_sum": 913397,
       "distinct_repos": 26,
       "duplicate_ids": 0
+    }
+  },
+  "tools": {
+    "repo_report": {
+      "command": "python -m src.repo_report owner/repo",
+      "output": "reports/repos/<owner__repo>/report.html + 01_activity..09_anomaly.png",
+      "charts": 9,
+      "examples": {
+        "pytorch/pytorch": {
+          "events": 60780,
+          "days": 35,
+          "html_bytes": 1170679
+        },
+        "ollama/ollama": {
+          "events": 18337,
+          "html_bytes": 990420
+        }
+      }
+    },
+    "run_repo": {
+      "command": "python -m src.run_repo owner/repo [--start YYYY-MM-DD --end YYYY-MM-DD] [--base-url URL]",
+      "raw": "data/raw (общий, downloadable через download_missing_raw; sha256 совпал → NOOP)",
+      "paths": {
+        "run_data": "data/runs/<owner__repo>/{clean,rejected,silver,gold,state}",
+        "run_reports": "reports/runs/<owner__repo>/",
+        "repo_report": "reports/runs/<owner__repo>/repo_report/{report.html,01_activity..09_anomaly.png}"
+      },
+      "quality_override": {
+        "max_rejected_ratio": 0.5
+      },
+      "demo": {
+        "repo": "pytorch/pytorch",
+        "window": [
+          "2025-01-01",
+          "2025-01-02"
+        ],
+        "raw_files": 48,
+        "skipped": 48,
+        "clean": 2021,
+        "fact_events": 2021,
+        "dim_event_type": 10,
+        "dim_repo": 1,
+        "dim_actor": 214,
+        "dim_date": 47,
+        "dim_topic": 1,
+        "daily_mart": 2,
+        "repo_mart": 2,
+        "topic_mart": 2,
+        "actor_mart": 214,
+        "pr_mart": 113,
+        "first_run_seconds": 132,
+        "repeat_run_seconds": 31
+      }
     }
   }
 }

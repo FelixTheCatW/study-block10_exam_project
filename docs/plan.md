@@ -2,7 +2,8 @@
 
 Дата: 16.12.2026.
 Входная спецификация: `docs/spec_gh_archive_etl_bi.md` (сохранена как есть, п. 0–12).
-Статус: **план**. Код, конфиги и данные не создаются до подтверждения решений D1–D6 (раздел 1).
+Статус на 18.12.2026: **выполнено** — пайплайн реализован, прогнан и протестирован (70 passed, 2 skipped);
+см. журнал решений D1–D28 (раздел 8) и раздел 10. Разделы 1–9 — исходный план и история согласований.
 
 ---
 
@@ -273,6 +274,10 @@ study-block10_exam_project/
 | D22 | Оркестратор: task_log.jsonl, run_summary.json, timings.csv, alerts.json; после Quality FAIL остальное skipped | 18.12.2026 | принято |
 | D23 | Документы 10.11 — статические md/json в docs/ + reports/project_readiness.json | 18.12.2026 | принято |
 | D24 | Отчёт `--full` в src/main.py; `--stage <имя>` для одиночных стадий | 18.12.2026 | принято |
+| D25 | Silver/CLEAN/fact_events расширены до 23 колонок: + `pr_created_at`, `issue_number`, `issue_created_at`, `review_state`; `pr_number` также у PullRequestReviewEvent/PullRequestReviewCommentEvent; `pr_mart.opened_at = COALESCE(min(pr_created_at), min(created_at события opened))` (7 199 строк, merged 2 162) | 18.12.2026 | принято |
+| D26 | Отчёт по одному репозиторию `src/repo_report.py`: 9 крупных PNG (16×9″) + автономный HTML с пояснениями → `reports/repos/<owner__repo>/`; тема и окно — из конфига | 18.12.2026 | принято |
+| D27 | Единый запуск `src/run_repo.py`: `owner/repo [--start --end] [--base-url]` → `download_missing_raw` (общий RAW, sha256-совпадение = skip) → `Orchestrator` (9 стадий) → `RepoReport`; результаты изолированы в `data/runs/<owner__repo>/` и `reports/runs/<owner__repo>/`; тема `other` для неизвестного репо; `max_rejected_ratio` 0,5 для среза | 18.12.2026 | принято |
+| D28 | Актуализация документации (README, ARCHITECTURE, PROJECT_BRIEF, DATA_DICTIONARY, DATA_CONTRACT, ACCEPTANCE_CRITERIA, DEFENSE_PLAN) и новые промпты схем `docs/SCHEMA_PROMPT.md` (23 колонки, 7 199, run_repo, карта отчётов) | 18.12.2026 | принято |
 
 ---
 
@@ -348,3 +353,92 @@ study-block10_exam_project/
 | D9 (D4) | Scope Transform/Silver | **1)** только `mapped`-события (фильтр в начале Transform; доля REJECTED и CLEAN — от mapped; общий объём потока — из `raw_manifest.rows_total`); 2) весь поток (175 млн строк) | **1** |
 | D10 | Допустимые типы событий | **1)** список в конфиге из 14 стандартных типов (Push, PullRequest, Issues, IssueComment, PullRequestReview, PullRequestReviewComment, Watch, Fork, Create, Delete, Release, Public, Gollum, Member); прочее → `unknown_event_type`; 2) принимать любой тип (правило отключить) | **1** |
 | D11 | Окно и 9 недостающих файлов | **1)** докачать 2025-02-04 h15–23 (~0,7 ГБ, 3–5 мин) и зафиксировать окно 2025-01-01T00:00Z…2025-02-05T00:00Z (840 файлов); 2) не докачивать, окно до 2025-02-04T15:00Z (831 файл) | **1** |
+
+
+---
+
+## 10. Обновление 18.12.2026: расширение Silver, отчёт по репозиторию, полный цикл `run_repo`, актуализация документов
+
+### 10.1. Расширение схемы (D25)
+
+- В CLEAN/Silver/fact_events добавлены 4 поля из payload: `pr_created_at` (`payload.pull_request.created_at`
+  у PullRequestEvent/ReviewEvent/ReviewCommentEvent), `issue_number`, `issue_created_at`
+  (`payload.issue.*` у IssuesEvent/IssueCommentEvent), `review_state` (`payload.review.state` у
+  PullRequestReviewEvent); `pr_number` теперь берётся также у PullRequestReviewEvent и
+  PullRequestReviewCommentEvent (`payload.pull_request.number`). Колонок 23 (было 19).
+- `pr_mart`: `opened_at = COALESCE(min(pr_created_at), min(created_at события opened))` — `merge_days`
+  считается и для PR, открытых до окна; строк 7 199 (было 6 870), `merged = true` 2 162, `merge_days`
+  заполнен у 2 162.
+- Перепрогон transform по 831 файлу RAW: 12:44:54 → 14:22:22 (97 мин), 150 007 clean / 110 rejected;
+  `--full` 44 с (09:22:42Z → 09:23:26Z): quality PASS (WARN `payload_size_sane` 0,004911), silver 150 007,
+  gold fact 150 007 / dim_event_type 13 / dim_repo 26 / dim_actor 34 680 (24 бота) / dim_date 831 /
+  dim_topic 4 / daily 140 / repo 799 / topic 140 / actor 36 225 / pr_mart 7 199, reconcile passed 3/3;
+  KPI/signature не изменились (dev pulse 26 097,0571; engagement 0,400488; breadth 231,1825).
+- Урок: `SPARK_CORES=4` не ускоряет HDD-чтение (4,6 задачи/мин против ~7–12 на 12 ядрах); `time` в bash
+  работает только первым словом команды — использовать `date "+%H:%M:%S"` до/после.
+
+### 10.2. Отчёт по репозиторию (D26)
+
+- `src/repo_report.py` (`RepoReport`, `load_repo`, `build_html`): фильтр Silver по `repo_name` без учёта
+  регистра; 9 PNG 16×9″ (`01_activity`, `02_stars`, `03_pr_flow`, `04_pr_life`, `05_issue_sla`, `06_review`,
+  `07_community`, `08_heatmap`, `09_anomaly`) + автономный HTML (PNG в base64, к каждому графику — пояснение
+  с числами репозитория); CLI `python -m src.repo_report owner/repo`; выход
+  `reports/repos/<owner__repo>/` (или `paths.repo_report`).
+- Факты: `pytorch/pytorch` — 60 780 событий, 35 дней, `report.html` 1,17 МБ; `ollama/ollama` — 18 337
+  событий, `report.html` 0,99 МБ. Тесты `tests/test_repo_report.py`: 2 passed.
+
+### 10.3. Единый запуск по репозиторию и окну дат (D27)
+
+- `src/run_repo.py`: `parse_repo` (owner/repo или https://github.com/owner/repo(.git), отклоняет профиль),
+  `make_cfg` (deepcopy `pipeline_config`: окно, `topics_mapping = {repo: тема или other}`, пути в
+  `data/runs/<slug>/…` и `reports/runs/<slug>/…`, `max_rejected_ratio = 0.5`), `RepoRun`
+  (`download_missing_raw` → `Orchestrator` → `RepoReport`), CLI с `--start/--end/--base-url`.
+- `src/extract.py`: `download_missing_raw(cfg)` — докачка часов окна в общий RAW с перепроверкой манифеста
+  (sha256 совпал → skip без HTTP); `src/config.py`: `repo_slug`.
+- Факт демо: `pytorch/pytorch --start 2025-01-01 --end 2025-01-02` — 48 файлов (skipped 48), transform 51,5 с
+  (8 587 249 строк raw → 2 021 clean, 0 rejected), quality PASS, silver 2 021 (1 партиция), gold fact 2 021 /
+  dim_event_type 10 / dim_repo 1 / dim_actor 214 / dim_date 47 / dim_topic 1 / daily 2 / repo 2 / topic 2 /
+  actor_mart 214 / pr_mart 113, reconcile 3/3; KPI: dev pulse 11 016,5; engagement 0,36665; breadth 105,8882;
+  momentum ml +506,6 %; отчёты — `reports/runs/pytorch__pytorch/bi_report.html` и
+  `reports/runs/pytorch__pytorch/repo_report/report.html` (9 PNG). Первый прогон ~2 мин 15 с, повторный ~31 с
+  (transform NOOP). Тесты `tests/test_run_repo.py`: 5 passed; всего 70 passed, 2 skipped.
+- Тестовый аккаунт FelixTheCatW: в окне 2025-01-01…2025-02-04 (831 файл) и на HF-зеркале 2025-06-01…07
+  (168 файлов) событий 0 — проверено сканом всех файлов. 19.12.2026 докачено окно 2026-12-01…16 (384 файла):
+  декабрьский поток GH Archive 2026 деградирован (нет PushEvent/CreateEvent/DeleteEvent, ~5 тыс. событий/час) —
+  у `study-etl` 1 событие (PR 15.12), quality FAIL по `rejected_ratio` (40 глобально битых ForkEvent); полноценный
+  архив 2026 — апрель–июнь (`ai-diploma-konys_yl88` — 19 событий 12–29.04.2026, `infomath-study` — 14 событий
+  7.06–2.07.2026).
+
+### 10.4. 19.12.2026: полный прогон по pytorch, исправления и фиксация базового среза
+
+- Докачаны 9 часов 2025-02-04 h15–23 (1,13 ГБ) и выполнен полный цикл
+  `src.run_repo pytorch/pytorch --start 2025-01-01 --end 2025-02-04` на 840 файлах: `status ok`, 9 задач,
+  62 331 событие (792 новых файла → +60 310 clean / 93 rejected; 48 файлов уже были в checkpoint), transform
+  4 513 с (весь прогон 16:30:08 → 18:06:33), Quality PASS (WARN `payload_size_sane`), `dim_actor` 2 484,
+  `dim_date` 838, `daily/repo/topic_mart` 35/35/35, `actor_mart` 2 483, `pr_mart` 2 238, reconcile 3/3, KPI
+  Pulse 21 853,6571 / Engagement 0,385282 / Breadth 39,8357; отчёты — `reports/runs/pytorch__pytorch/`.
+- Исправления: `src/spark_session.py` добавляет `%HADOOP_HOME%\bin` в `PATH` (без этого запись Parquet на
+  Windows падает `UnsatisfiedLinkError NativeIO$Windows.access0`); `src/quality.py` не падает на пустых суммах
+  при отсутствии PushEvent; `src/run_repo.py` всегда перезаписывает `report_config.json` (неверный период в
+  BI-отчёте после смены окна), не запускает RepoReport при неуспешном DAG и возвращает код 1.
+- Базовый срез зафиксирован на 831 файле (150 007): проверочный `src.main --full` на 840 файлах дал 152 757
+  и менял все числа в документации и 6 схемах-картинках, поэтому 9 докачанных файлов удалены из `data/raw` и
+  манифеста, clean/silver/gold пересобраны обратно; после отката `--full` — `status ok`, 150 007 (47,5 с).
+- Схемы-картинки (01–06) проверены и встроены в `README.md`, `ARCHITECTURE.md`, `DATA_DICTIONARY.md`,
+  `PROJECT_BRIEF.md`, `DEFENSE_PLAN.md`, `SCHEMA_PROMPT.md`, `docs/schemes/README.md`; `01_star_dwh` сконвертирован
+  из WebP в PNG, старый `docs/schema.png` удалён.
+- Из базового Silver (150 007, окно 2025-01-01…2025-02-04) сгенерированы отчёты RepoReport по всем 26
+  репозиториям в `reports/repos/<slug>/` (`report.html` + 9 PNG, 43 МБ, ~9 с на репозиторий) — обрати внимание:
+  `src.main --full` отчёты по репозиториям не строит, это отдельный шаг `python -m src.repo_report owner/repo`
+  (или полный цикл `src.run_repo`).
+
+### 10.5. Документация (D28)
+
+- Актуализированы: `README.md` (текущее состояние, 70 тестов, 7 199, 23 колонки, run_repo, отчёты),
+  `docs/ARCHITECTURE.md` (23 колонки, поток run_repo, отчёты, ограничения источника),
+  `docs/PROJECT_BRIEF.md`, `docs/DATA_DICTIONARY.md` (`pr_mart` 7 199, заполненность новых полей),
+  `docs/DATA_CONTRACT.json` (новые поля raw, `pr_mart` 7 199, блок `tools`), `docs/ACCEPTANCE_CRITERIA.md`
+  (критерии 6–7: отчёт по репозиторию и `run_repo`), `docs/DEFENSE_PLAN.md` (ответы на новые вопросы),
+  `docs/SCHEMA_PROMPT.md` (переписан: 23 колонки, 7 199, промпты для генерации изображений — Nano Banana Pro /
+    Gemini 3 Pro Image и аналоги: 6 листов 16:9 (звезда DWH, Gold-витрины, пайплайн, цикл по репозиторию, карта
+    отчётов, обзор), правка одной репликой, советы, чек-лист; готовые картинки — `docs/schemes/01…06*.png`).

@@ -16,7 +16,7 @@ CSS = (
     ".cards{display:flex;gap:12px;flex-wrap:wrap}.card{border:1px solid #ccc;border-radius:8px;"
     "padding:12px;min-width:190px}.card b{font-size:20px}"
     "table{border-collapse:collapse;margin-bottom:12px}td,th{border:1px solid #ddd;padding:4px 8px;font-size:13px}"
-    "figure{display:inline-block;margin:8px}img{max-width:680px}"
+    "figure{}"
 )
 
 DASHBOARD_SPEC = {

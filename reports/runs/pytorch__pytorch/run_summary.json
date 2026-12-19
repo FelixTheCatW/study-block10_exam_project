@@ -1,0 +1,75 @@
+{
+  "started_at": "2026-12-19T11:50:40Z",
+  "finished_at": "2026-12-19T13:06:20Z",
+  "status": "ok",
+  "timings": {
+    "extract": 0.018,
+    "transform": 4513.07,
+    "quality": 2.203,
+    "silver": 4.784,
+    "gold": 11.33,
+    "reconcile": 2.205,
+    "metrics": 2.17,
+    "charts": 2.843,
+    "report": 1.272
+  },
+  "results": {
+    "extract": {
+      "files": 840,
+      "pending": 792,
+      "rows_total": 174996209
+    },
+    "transform": {
+      "files": 792,
+      "rows_clean": 60310,
+      "rows_rejected": 93,
+      "status": "done"
+    },
+    "quality": {
+      "status": "PASS",
+      "clean": 62331,
+      "rejected": 93
+    },
+    "silver": {
+      "rows": 62331,
+      "partitions": 2,
+      "status": "done"
+    },
+    "gold": {
+      "fact_events": 62331,
+      "dim_event_type": 13,
+      "dim_repo": 1,
+      "dim_actor": 2484,
+      "dim_date": 838,
+      "dim_topic": 1,
+      "daily_mart": 35,
+      "repo_mart": 35,
+      "topic_mart": 35,
+      "actor_mart": 2483,
+      "pr_mart": 2238
+    },
+    "reconcile": {
+      "status": "passed",
+      "failed": []
+    },
+    "metrics": {
+      "development_pulse": 21853.6571,
+      "community_engagement": 0.385282,
+      "contributor_breadth": 39.8357,
+      "topic_momentum": {
+        "ml": 0.475116
+      }
+    },
+    "charts": {
+      "heatmap": "reports\\runs\\pytorch__pytorch\\charts\\heatmap.png",
+      "pareto": "reports\\runs\\pytorch__pytorch\\charts\\pareto.png",
+      "slope": "reports\\runs\\pytorch__pytorch\\charts\\slope.png",
+      "funnel": "reports\\runs\\pytorch__pytorch\\charts\\funnel.png"
+    },
+    "report": {
+      "events": 62331,
+      "html": "reports\\runs\\pytorch__pytorch\\bi_report.html",
+      "insights": 5
+    }
+  }
+}

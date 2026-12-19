@@ -1,0 +1,28 @@
+{
+  "started_at": "2026-12-19T06:33:28Z",
+  "finished_at": "2026-12-19T06:33:34Z",
+  "status": "quality_failed",
+  "timings": {
+    "extract": 0.008,
+    "transform": 0.008,
+    "quality": 6.55
+  },
+  "results": {
+    "extract": {
+      "files": 384,
+      "pending": 0,
+      "rows_total": 0
+    },
+    "transform": {
+      "files": 0,
+      "rows_clean": 0,
+      "rows_rejected": 0,
+      "status": "noop"
+    },
+    "quality": {
+      "status": "FAIL",
+      "clean": 1,
+      "rejected": 40
+    }
+  }
+}

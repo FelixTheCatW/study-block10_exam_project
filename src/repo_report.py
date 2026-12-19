@@ -17,7 +17,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from .checkpoint import now_iso
-from .config import load_config
+from .config import load_config, repo_slug
 from .spark_session import get_spark
 
 CATEGORIES = {
@@ -81,8 +81,9 @@ def fmt_1(value) -> str:
 
 
 def load_repo(spark: SparkSession, cfg: dict, repo: str) -> DataFrame:
-    """Silver только по одному репозиторию."""
-    return spark.read.parquet(cfg["paths"]["silver"]).filter(F.col("repo_name") == repo).cache()
+    """Silver только по одному репозиторию (имя сравнивается без учёта регистра)."""
+    s = spark.read.parquet(cfg["paths"]["silver"])
+    return s.filter(F.lower(F.col("repo_name")) == repo.strip().lower()).cache()
 
 
 def daily_activity(s: DataFrame) -> dict:
@@ -271,6 +272,15 @@ def peak_cell_types(s: DataFrame, dow: int, hour: int) -> list[dict]:
     """Топ-3 типа событий в пиковой ячейке день недели × час."""
     cell = s.filter((F.dayofweek("event_date") == dow) & (F.col("event_hour") == hour))
     return collect(cell.groupBy("type").count().orderBy(F.desc("count")).limit(3))
+
+
+def days_label(n: int) -> str:
+    """Склонение слова «день»: 1 день, 2 дня, 5 дней."""
+    if n % 10 == 1 and n % 100 != 11:
+        return "день"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return "дня"
+    return "дней"
 
 
 def pctl(values: list, q: float):
@@ -552,7 +562,9 @@ class RepoReport:
         self.spark = spark
         self.cfg = cfg
         self.repo = repo
-        self.out = Path(cfg["paths"]["reports"]) / "repos" / repo.replace("/", "__")
+        self.out = Path(
+            cfg["paths"].get("repo_report") or Path(cfg["paths"]["reports"]) / "repos" / repo_slug(repo)
+        )
 
     def notes(self, data: dict) -> dict:
         """Тексты пояснений к графикам из посчитанных чисел."""
@@ -572,7 +584,7 @@ class RepoReport:
         top_all = max(data["totals"])
         return {
             "activity": (
-                f"За {days} дней в репозитории {fmt_num(total)} событий ({fmt_num(total / days)}/день). "
+                f"За {days} {days_label(days)} в репозитории {fmt_num(total)} событий ({fmt_num(total / days)}/день). "
                 f"Служебные события (создание/удаление веток и тегов) — {share('housekeeping'):.0%}, "
                 f"push — {share('push'):.0%}, PR — {share('pr'):.0%}, issues — {share('issue'):.0%}, "
                 f"звёзды — {share('watch'):.0%}, форки — {share('fork'):.0%}. "
@@ -647,7 +659,10 @@ class RepoReport:
         s = load_repo(self.spark, self.cfg, self.repo)
         first = s.select("topic").first()
         if first is None:
-            raise SystemExit(f"репозиторий {self.repo} не найден в Silver")
+            window = self.cfg["source"]["window"]
+            raise SystemExit(
+                f"репозиторий {self.repo} не найден в Silver (окно {window['start']}…{window['end']})"
+            )
         self.out.mkdir(parents=True, exist_ok=True)
 
         act = daily_activity(s)
@@ -676,6 +691,7 @@ class RepoReport:
             "peak_count": int(peak["count"]),
             "peak_types": peak_cell_types(s, int(peak["dow"]), int(peak["event_hour"])),
             "weekend_share": weekend / (sum(totals) or 1),
+            "last_hour": s.filter(F.col("event_date") == dates[-1]).agg(F.max("event_hour")).first()[0],
         }
         data["stats"] = {
             "md_p50": pctl(data["merge_days"], 0.5),
@@ -735,10 +751,10 @@ class RepoReport:
         ]
         blocks = [{"title": title, "text": notes[key], "path": paths[name]} for name, title, key in order]
         window = self.cfg["source"]["window"]
+        partial = f" (данные до {data['last_hour']}:00 UTC)" if data["last_hour"] < 23 else ""
         meta = (
             f"тема: {first['topic']} · событий: {fmt_num(data['total'])} · дней: {len(dates)} · "
-            f"окно: {window['start']}…{window['end']} (последний день неполный: не докачаны часы 15–23) · "
-            f"сформировано: {now_iso()}"
+            f"окно: {window['start']}…{window['end']}{partial} · сформировано: {now_iso()}"
         )
         html_path = self.out / "report.html"
         html_path.write_text(build_html(self.repo, meta, blocks), encoding="utf-8")

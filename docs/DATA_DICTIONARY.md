@@ -2,8 +2,10 @@
 
 Словарь всех таблиц получившейся БД: слой Silver, DWH (`data/gold/dwh/`), Gold-витрины
 (`data/gold/<mart>/`), а также RAW- и REJECTED-представления. Типы и числа строк — из
-фактического прогона `--full` 18.12.2026 (окно 2025-01-01 … 2025-02-04). Готовые промпты для
-рисования этих схем (HTML/SVG, Mermaid, draw.io) — в `docs/SCHEMA_PROMPT.md`.
+фактического прогона `--full` 18.12.2026 (окно 2025-01-01 … 2025-02-04). Готовые схемы-картинки
+(16:9, базовый прогон 831 файл / 150 007 событий) — в `docs/schemes/`, промпты — `docs/SCHEMA_PROMPT.md`.
+
+![Звезда DWH](schemes/01_star_dwh.png)
 
 ## Схема: звезда/снежинка DWH
 
@@ -54,7 +56,7 @@ fact_events ──► daily_mart  (event_date × topic)        140 строк
             ──► repo_mart   (repo_name × event_date)    799 строк
             ──► topic_mart  (topic × event_date)        140 строк
             ──► actor_mart  (actor_login × topic)     36 225 строк
-            ──► pr_mart     (repo_name × pr_number)     6 870 строк
+            ──► pr_mart     (repo_name × pr_number)     7 199 строк
 ```
 
 Слои источника (не часть звезды, но от них всё строится):
@@ -128,7 +130,7 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 
 ### dim_date — 831 строка
 
-Календарь в гранулярности «дата × час» (841 «день×час» окна минус 9 пропущенных часов 2025-02-04 → 831).
+Календарь в гранулярности «дата × час» (35 суток × 24 = 840 «день×час» окна минус 9 пропущенных часов 2025-02-04 → 831).
 
 | Поле | Тип | Что означает / зачем |
 |---|---|---|
@@ -175,6 +177,8 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 | `_file` | string | Путь raw-файла, из которого пришло событие (трассировка до источника) |
 
 ## 5. Gold-витрины (`data/gold/<mart>/`, Parquet)
+
+![Gold-витрины](schemes/02_gold_marts.png)
 
 ### daily_mart — 140 строк (event_date × topic)
 
@@ -234,7 +238,7 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 | `issue_events` | bigint | События категории issue в теме |
 | `rank_in_topic` | int | `RANK() OVER (PARTITION BY topic ORDER BY total_events DESC)` — место актора в теме (равные значения получают одинаковый ранг) |
 
-### pr_mart — 6 870 строк (repo_name × pr_number)
+### pr_mart — 7 199 строк (repo_name × pr_number)
 
 | Поле | Тип | Что означает / зачем |
 |---|---|---|
@@ -245,6 +249,8 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 | `merged_at` | timestamp | `max(pr_merged_at)` по событиям PR; null, если не смержен |
 | `merged` | boolean | Был ли merge (`max(pr_merged) = true`) |
 | `merge_days` | int | `datediff(merged_at, opened_at)` — время жизни PR в днях; null, если нет `opened_at` или `merged_at` |
+
+В актуальном прогоне (18.12.2026): 7 199 строк, `merged = true` — 2 162, `merge_days` заполнен у всех 2 162.
 
 ## 6. Как соединять (join keys)
 
@@ -284,3 +290,5 @@ GROUP BY p.topic;
 - `dim_date` = 831 = 840 «день×час» окна − 9 пропущенных часов 2025-02-04 (h15–23).
 - `dim_actor`: 34 680 акторов, из них 24 бота (`is_bot = true`).
 - `dim_event_type`: 13 типов, из них 4 — категория `other` (CreateEvent, DeleteEvent, GollumEvent, MemberEvent).
+- `pr_mart`: 7 199 строк, `merged = true` — 2 162, `merge_days` заполнен у 2 162; после расширения Silver `opened_at` берётся и из `pr_created_at` (PR, открытые до окна, тоже получают `merge_days`).
+- Заполненность расширенных полей в факте (150 007 строк): `pr_number` 29 617, `pr_created_at` 29 617, `issue_number` 38 412, `issue_created_at` 38 412, `review_state` 10 777 (commented 6 709, approved 3 779, changes_requested 262, dismissed 27), `pr_merged_at` 2 311.
