@@ -1,7 +1,10 @@
 # DATA_DICTIONARY — таблицы, поля и схема БД
 
 Словарь всех таблиц получившейся БД: слой Silver, DWH (`data/gold/dwh/`), Gold-витрины
-(`data/gold/<mart>/`), а также RAW- и REJECTED-представления. Типы и числа строк — из
+(`data/gold/<mart>/`), а также RAW- и REJECTED-представления. Термины: RAW — неизменяемые часовые
+пакеты; Transform — очистка и приведение типов; CLEAN — принятые строки; REJECTED — отклонённые
+строки с причиной отклонения; Data Quality Gate — проверки качества и журнал качества
+(`quality_log.json`, `alerts.json`). Типы и числа строк — из
 фактического прогона `--full` 18.12.2026 (окно 2025-01-01 … 2025-02-04). Готовые схемы-картинки
 (16:9, базовый прогон 831 файл / 150 007 событий) — в `docs/schemes/`, промпты — `docs/SCHEMA_PROMPT.md`.
 
@@ -163,7 +166,7 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 
 ## 4. REJECTED — 110 строк, `data/rejected/*.json` (JSONL)
 
-Отклонённые mapped-события (все 110 — `unknown_event_type`) с причиной и исходной строкой.
+Отклонённые mapped-события (все 110 — `unknown_event_type`) с причиной отклонения и исходной строкой.
 
 | Поле | Тип | Что означает / зачем |
 |---|---|---|
@@ -172,7 +175,7 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 | `created_at` | string | Исходная строка времени (как пришла) |
 | `repo_name` | string | `repo.name` исходного события |
 | `actor_login` | string | `actor.login` исходного события |
-| `reject_reason` | string | Причина отказа: `parse_error`, `missing_required_field:<field>`, `invalid_timestamp`, `unknown_event_type` |
+| `reject_reason` | string | Причина отклонения: `parse_error`, `missing_required_field:<field>`, `invalid_timestamp`, `unknown_event_type` |
 | `raw` | string | Содержимое `_corrupt` (битая JSON-строка) — только для `parse_error`, иначе null |
 | `_file` | string | Путь raw-файла, из которого пришло событие (трассировка до источника) |
 

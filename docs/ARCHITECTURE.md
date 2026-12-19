@@ -10,7 +10,7 @@ data/raw/YYYY-MM-DD/H.json.gz + raw_manifest.json
         │  src/transform.py (Transformer): parse JSON, scope=mapped, reject_expr
         ├──► data/rejected/ (JSONL: id, type, created_at, repo_name, actor_login, reject_reason, raw, _file)
         └──► data/clean/ (Parquet, 13 файлов, 23 колонки, кластеризовано по event_date)
-                 │  src/quality.py (QualityGate): 6 правил → reports/quality_log.json, alerts.json
+                 │  src/quality.py (Data Quality Gate): 6 проверок → журнал качества quality_log.json, alerts.json
                  │  При FAIL — DAG останавливается (Report не собирается)
                  ▼
 data/silver/event_month=YYYY-MM (Parquet, дедуп по id, dynamic overwrite)
@@ -41,8 +41,8 @@ reports/* (артефакты); оркестрация — src/orchestrator.py (
 | `src/extract.py` | скачивание часовых файлов, манифест (sha256/размер/строки), фильтрация по цели, `download_missing_raw` (докачка окна с перепроверкой манифеста, NOOP при совпавшем sha256), CLI |
 | `src/spark_session.py` | локальный `SparkSession` (local[12], UI off, shuffle 24, HADOOP_HOME) |
 | `src/checkpoint.py` | `state/checkpoint.json`: статусы файлов, pending, mark_failed |
-| `src/transform.py` | RAW → CLEAN/REJECTED (23 колонки Silver: + pr_created_at, issue_number, issue_created_at, review_state), причины отказов, checkpoint, NOOP |
-| `src/quality.py` | 6 правил §4.3, журнал и алерты, FAIL-статус |
+| `src/transform.py` | Transform: очистка и приведение типов, базовые признаки (`event_date/hour/month`), разворот `payload`; RAW → CLEAN/REJECTED с причиной отклонения (23 колонки Silver), checkpoint по SHA-256, инкрементальная обработка и NOOP |
+| `src/quality.py` | Data Quality Gate: 6 проверок (дубли ID, пропуски, диапазоны, окно дат, непустой CLEAN, доля отклонённых), журнал качества и алерты; FAIL останавливает конвейер до отчёта |
 | `src/silver.py` | дедуп id, `partitionBy(event_month)`, dynamic overwrite, NOOP |
 | `src/dwh.py` | fact_events + dim_* (категории типов, is_bot) |
 | `src/marts.py` | 5 витрин §4.5 на Spark SQL (temp view silver) |
@@ -86,7 +86,7 @@ reports/* (артефакты); оркестрация — src/orchestrator.py (
 - `context` — словарь `results` в `run_summary.json` (результат каждой стадии).
 - В `reports/task_log.jsonl` — по строке на задачу (`task`, `started_at`, `finished_at`, `status`, `details`).
 - `reports/timings.csv` — `task,seconds` каждой задачи.
-- При `Quality = FAIL` задачи после quality помечаются `skipped`, `bi_report.html` не создаётся,
+- При FAIL Data Quality Gate задачи после quality помечаются `skipped`, `bi_report.html` не создаётся,
   в `alerts.json` добавляются записи `SKIPPED`; статус запуска — `quality_failed`.
 
 ## Подзадача «полный цикл по одному репозиторию» (src/run_repo.py)

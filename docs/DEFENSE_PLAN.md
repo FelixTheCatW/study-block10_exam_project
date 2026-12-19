@@ -4,7 +4,7 @@
 
 | Пункт | Где в проекте |
 |---|---|
-| 10.1 RAW → CLEAN/REJECTED, причины отказов, Quality Gate + журнал, факт—измерения, витрина, KPI + 2 графика, каталог артефактов | `src/transform.py`, `src/quality.py`, `src/dwh.py`, `src/marts.py`, `src/metrics.py`, `src/charts.py`, `reports/` |
+| 10.1 RAW → CLEAN/REJECTED (Transform: очистка, приведение типов, базовые признаки), причины отклонения, Data Quality Gate + журнал качества, факт—измерения, витрина, KPI + 2 графика, каталог артефактов | `src/transform.py`, `src/quality.py`, `src/dwh.py`, `src/marts.py`, `src/metrics.py`, `src/charts.py`, `reports/` |
 | 10.2 pipeline_config, 6 дневных/часовых пакетов, checkpoint SHA-256, инкремент, NOOP, имитация сбоя, Silver без дублей | `configs/pipeline_config.json`, `src/checkpoint.py`, `src/extract.py`, `src/silver.py`, `--simulate-failure` |
 | 10.3 Гранулярность «одно событие = запись», `fact_events`, `dim_*`, `daily_mart`, BI-отчёт | `src/dwh.py`, `src/marts.py`, `src/report.py`, `data/gold/dwh/` |
 | 10.4 SparkSession local, read JSON/Parquet, schema, select/filter/withColumn, groupBy, join, temp view | `src/spark_session.py`, `src/transform.py`, `src/marts.py` |
@@ -13,7 +13,7 @@
 | 10.7 lazy, explain(), repartition(), cache()/unpersist(), broadcast, skew, timings.csv, оговорка о малом объёме | `src/orchestrator.py` (`timings.csv`), README (оговорка), `src/transform.py` (`persist`/`unpersist`) |
 | 10.8 словарь метрик, 4 KPI, витрины daily/repo/topic, metrics_dictionary.json, dashboard_spec.json | `src/metrics.py`, `reports/metrics_dictionary.json`, `reports/dashboard_spec.json` |
 | 10.9 report_config (период/тема/репозиторий), фильтры, KPI-карточки, PNG (фактически 4), drill-down, business_insights, bi_report.html | `src/report.py`, `reports/report_config.json`, `reports/business_insights.json`, `reports/bi_report.html` |
-| 10.10 DAG Extract → Transform → Quality → Report, context, task_log, alerts, run_summary, пропуск Report при FAIL | `src/orchestrator.py`, `reports/task_log.jsonl`, `reports/run_summary.json`, `reports/alerts.json` |
+| 10.10 DAG Extract → Transform → Data Quality Gate → Report, context, task_log, alerts, run_summary, пропуск Report при FAIL | `src/orchestrator.py`, `reports/task_log.jsonl`, `reports/run_summary.json`, `reports/alerts.json` |
 | 10.11 PROJECT_BRIEF, ARCHITECTURE, DATA_CONTRACT.json, baseline_kpi.json, ACCEPTANCE_CRITERIA.md, README, DEFENSE_PLAN, SCHEMA_PROMPT, plan (D1–D28), project_readiness.json | `docs/`, `reports/baseline_kpi.json`, `reports/project_readiness.json`, `README.md`; схемы-картинки — `docs/schemes/01…06*.png` (по SCHEMA_PROMPT, Nano Banana Pro) |
 | 10.12 финальная сборка + 3 сверки | `reports/final_report.json` (3/3 passed) |
 | Доп. отчёт по одному репозиторию (9 PNG + HTML с пояснениями) | `src/repo_report.py`, `tests/test_repo_report.py`, `reports/repos/` — 19.12.2026 отчёты по всем 26 репозиториям (`pytorch__pytorch` — 60 780 событий, 35 дней; `ollama__ollama` — 18 337) |
@@ -34,10 +34,10 @@ pytorch/pytorch на 840 файлах — 62 331 событие; в базовы
 локальном `ThreadingHTTPServer` считает запросы; 0). Transform: `checkpoint.json` + sha256 → 0 файлов,
 `status: noop`. Silver: равенство множеств id (`exceptAll`) → `{'rows': 0, 'partitions': 0, 'status': 'noop'}`.
 
-**Почему 110 отказов?** Все — `unknown_event_type`: в потоке есть типы вне 14 разрешённых
+**Почему 110 отклонённых строк (REJECTED)?** Все — `unknown_event_type`: в потоке есть типы вне 14 разрешённых
 (`CommitCommentEvent` чаще всего), 93 из 110 — pytorch/pytorch. Доля 0,000733 при пороге 0,05.
 
-**Что означает WARN в Quality Gate?** Правило `payload_size_sane`: отрицательных 0, но доля
+**Что означает WARN в Data Quality Gate?** Правило `payload_size_sane`: отрицательных 0, но доля
 `payload_size > 1000` равна 0,0049 при пороге 0,001. Это предупреждение, не FAIL — данные остаются,
 алерт уходит в `alerts.json`.
 

@@ -186,8 +186,8 @@ FK (синяя стрелка-цепочка), имя поля моношири�
 сверху вниз, слева подписи форматов/операций, справа — объёмы:
  1. Серая карточка с облаком: «Источник: data.gharchive.org» — «часовые файлы YYYY-MM-DD-H.json.gz · 840 часов окна · 26 репо / 4 темы». Подпись на стрелке: «HTTP GET · sha256 · NOOP при совпадении (0 HTTP)».
  2. Серо-синяя (#8D99AE): «RAW · data/raw/YYYY-MM-DD/H.json.gz + raw_manifest.json» — «831 файл · 74 ГБ · 174 996 209 строк»; мелкая пометка «9 часов 2025-02-04 (h15–23) не скачаны (throttling), подхватятся как pending».
- 3. От RAW развилка вниз-влево в красную карточку (#E63946): «REJECTED · JSONL · 110 строк» — «причина: unknown_event_type (все 110)» и вниз в зелёную (#2F9E44): «CLEAN · Parquet · 16 файлов · 150 007 строк · 23 колонки». Подпись развилки: «transform: parse JSON · scope = mapped · reject_expr».
- 4. Янтарная карточка (#FFB703): «Quality Gate · 6 правил» — «rejected_ratio ≤ 0,05 · duplicate_ids = 0 · null_ratio ≤ 0,01 · payload_size_sane · clean_not_empty · time_window» → «PASS · quality_log.json» и мелкая строка «WARN payload_size_sane = 0,004911 (порог 0,001)». Красная пунктирная стрелка вправо к маленькой карточке «STOP: report skipped» с подписью «при FAIL».
+ 3. От RAW развилка вниз-влево в красную карточку (#E63946): «REJECTED · JSONL · 110 строк» — «причина отклонения: unknown_event_type (все 110)» и вниз в зелёную (#2F9E44): «CLEAN · Parquet · 16 файлов · 150 007 строк · 23 колонки». Подпись развилки: «transform: parse JSON · scope = mapped · reject_expr».
+ 4. Янтарная карточка (#FFB703): «Data Quality Gate · 6 проверок» — «rejected_ratio ≤ 0,05 · duplicate_ids = 0 · null_ratio ≤ 0,01 · payload_size_sane · clean_not_empty · time_window» → «PASS · журнал качества quality_log.json» и мелкая строка «WARN payload_size_sane = 0,004911 (порог 0,001)». Красная пунктирная стрелка вправо к маленькой карточке «STOP: report skipped» с подписью «при FAIL».
  5. Синяя карточка (#4C6FFF): «SILVER · data/silver/event_month=YYYY-MM» — «партиции 2025-01, 2025-02 · 150 007 строк · 23 колонки · дублей id 0»; подпись «row_number() over (partition by id order by created_at) = 1 · dynamic overwrite».
  6. Фиолетовая карточка (#7048E8): «DWH · data/gold/dwh» — «fact_events 150 007 (23 колонки) · dim_event_type 13 · dim_repo 26 · dim_actor 34 680 (24 бота) · dim_date 831 · dim_topic 4».
  7. Оранжевая карточка (#F08C00): «GOLD · 5 витрин» — «daily_mart 140 · repo_mart 799 · topic_mart 140 · actor_mart 36 225 · pr_mart 7 199»; подпись «Spark SQL по temp view silver».
@@ -237,7 +237,7 @@ FK (синяя стрелка-цепочка), имя поля моношири�
   карточка «download_missing_raw(cfg) · общий data/raw»: две ветки-развилки «файл есть и sha256 совпал → skip (0 HTTP)» и «нет / sha256 другой → HTTP GET по source.base_url или --base-url, запись data/raw/YYYY-MM-DD/H.json.gz, обновление raw_manifest.json». Мелкая подпись «даты, уже лежащие в data/raw, сеть не трогают».
 
 ЗОНА 3 «ВЫПОЛНЕНИЕ» (фиолетовая шапка #7048E8):
-  карточка «Orchestrator · 9 стадий» с девятью мелкими чипами в ряд: «extract-check → transform → quality → silver → gold → reconcile → metrics → charts → report»; мелко «quality PASS/WARN · при Quality FAIL дальнейшие задачи skipped, bi_report.html не создаётся»;
+  карточка «Orchestrator · 9 стадий» с девятью мелкими чипами в ряд: «extract-check → transform → quality → silver → gold → reconcile → metrics → charts → report»; мелко «quality PASS/WARN · при FAIL Data Quality Gate дальнейшие задачи skipped, bi_report.html не создаётся»;
   карточка «RepoReport (src/repo_report.py)» (оранжевая шапка #F08C00): «фильтр Silver по repo_name без учёта регистра → 9 графиков → report.html + 01_activity … 09_anomaly.png».
 
 ЗОНА 4 «РЕЗУЛЬТАТ» (бирюзовая шапка #1098AD) — дерево каталогов моноширинным шрифтом:
@@ -282,7 +282,7 @@ FK (синяя стрелка-цепочка), имя поля моношири�
 ПОДЗАГОЛОВОК: «BI-отчёт по всему рынку и отчёт по одному репозиторию · окно 2025-01-01…2025-02-04».
 
 ВЕРХ — зелёная карточка (#2F9E44) «Слои данных»:
-  «RAW 831 файл · 74 ГБ → CLEAN 150 007 (23 колонки) → Quality Gate PASS (WARN payload_size_sane 0,004911) → SILVER 150 007 → DWH fact_events 150 007 + 5 измерений → Gold: daily_mart 140 · repo_mart 799 · topic_mart 140 · actor_mart 36 225 · pr_mart 7 199»
+  «RAW 831 файл · 74 ГБ → CLEAN 150 007 (23 колонки) → Data Quality Gate PASS (WARN payload_size_sane 0,004911) → SILVER 150 007 → DWH fact_events 150 007 + 5 измерений → Gold: daily_mart 140 · repo_mart 799 · topic_mart 140 · actor_mart 36 225 · pr_mart 7 199»
   мелко «35 дней · 26 репозиториев · 4 темы».
 От неё две стрелки вниз: влево — в бирюзовую колонку «BI-отчёт», вправо — в оранжевую колонку «Отчёт по репозиторию».
 
@@ -333,7 +333,7 @@ FK (синяя стрелка-цепочка), имя поля моношири�
 ПОДЗАГОЛОВОК: «ETL/BI-пайплайн на PySpark · окно 2025-01-01…2025-02-04 · 35 дней · 831 файл · 74 ГБ · 26 репо · 4 темы».
 
 ЦЕНТРАЛЬНАЯ ГОРИЗОНТАЛЬНАЯ ЦЕПОЧКА из семи цветных чипов-карточек со стрелками:
-  «RAW 831 файл» (серый) → «CLEAN 150 007 · 23 колонки» (зелёный) → «Quality PASS» (янтарный) →
+  «RAW 831 файл» (серый) → «CLEAN 150 007 · 23 колонки» (зелёный) → «Data Quality Gate PASS» (янтарный) →
   «Silver 150 007» (синий) → «DWH fact 150 007 + 5 измерений» (фиолетовый) →
   «Gold 5 витрин: 140 / 799 / 140 / 36 225 / 7 199» (оранжевый) → «4 KPI + 4 PNG + bi_report.html» (бирюзовый).
 Под цепочкой тонкая полоса: «Reconcile 3/3 passed · commits_sum 913 397 · dim_actor 34 680 (24 бота) · dim_date 831».

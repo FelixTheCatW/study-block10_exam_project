@@ -2,8 +2,9 @@
 
 ## Цель
 
-Воспроизводимый ETL/BI-пайплайн по потоку событий GitHub (GH Archive): RAW → CLEAN/REJECTED →
-Quality Gate → Silver Parquet → DWH/Gold-витрины → KPI + PNG + HTML-отчёт + сверки.
+Воспроизводимый ETL/BI-пайплайн по потоку событий GitHub (GH Archive): RAW → Transform (очистка и
+приведение типов: CLEAN/REJECTED с причиной отклонения) → Data Quality Gate (журнал качества) →
+Silver Parquet → DWH/Gold-витрины → KPI + PNG + HTML-отчёт + сверки.
 
 ![Обзор проекта](schemes/06_overview.png)
 
@@ -17,20 +18,35 @@ Quality Gate → Silver Parquet → DWH/Gold-витрины → KPI + PNG + HTML
 - RAW: 74 ГБ (HDD, чтение ~89 мин на 12 gz-задачах), 174 996 209 строк в манифесте.
 - Репозитории: 26 (14 из спецификации + 12 активных), 4 темы: ml, transformers, cnn, diffusion
   (`topics_mapping` в `configs/pipeline_config.json`).
-- Парсинг: только mapped-события (D9); допустимые типы: 14 (`allowed_event_types`).
+- Transform: очистка и приведение типов только mapped-событий (D9); допустимые типы: 14 (`allowed_event_types`).
 
 ## Слои
 
 | Слой | Путь | Формат | Объём |
 |---|---|---|---|
 | RAW | `data/raw/YYYY-MM-DD/H.json.gz` + `raw_manifest.json` | gz JSONL | 831 файл, 74 ГБ |
-| REJECTED | `data/rejected/` | JSONL (`reject_reason`) | 110 строк |
+| REJECTED | `data/rejected/` | JSONL, причина отклонения (`reject_reason`) | 110 строк |
 | CLEAN | `data/clean/` | Parquet, 13 файлов | 150 007 строк |
 | SILVER | `data/silver/event_month=YYYY-MM/` | Parquet, 2 партиции, 23 колонки | 150 007 строк |
 | DWH | `data/gold/dwh/` | Parquet: fact_events (23 колонки) + 5 dim_* (13 / 26 / 34 680 / 831 / 4) | fact 150 007 |
 | GOLD | `data/gold/<mart>/` | Parquet: 5 витрин | 140 / 799 / 140 / 36 225 / 7 199 |
 
 ![Пайплайн слоёв](schemes/03_pipeline.png)
+
+## Transform и Data Quality Gate
+
+- **Transform** — очистка и приведение типов (timestamp UTC, числовые id, boolean-флаг merge),
+  расчёт базовых признаков (`event_date`, `event_hour`, `event_month`), разворот `payload` в плоские
+  признаки. Вход — RAW (неизменяемые часовые пакеты), выход — CLEAN (принятые строки) и REJECTED
+  (отклонённые строки с причиной отклонения: `parse_error`, `missing_required_field:<field>`,
+  `invalid_timestamp`, `unknown_event_type`). Пакеты обрабатываются инкрементально: checkpoint по
+  SHA-256 пакета, повторный запуск без изменений — NOOP (идемпотентность), `--simulate-failure`
+  имитирует сбой и пакет переобрабатывается заново.
+- **Data Quality Gate** — 6 проверок: дубли ID, пропуски обязательных полей, корректность диапазонов
+  `payload_size`, окно дат, непустой CLEAN, доля REJECTED в пределах порога. Результат — журнал
+  качества `quality_log.json` (правило, значение, порог, статус PASS/WARN/FAIL) и журнал алертов
+  `alerts.json`; при FAIL конвейер останавливается до сборки отчёта (Report пропускается, статус
+  `quality_failed`).
 
 ## KPI (baseline, 2025-01-01…2025-02-04)
 
@@ -90,7 +106,7 @@ uv run pytest -q                                               # 70 passed, 2 sk
   2025-06-01…07 — ~8 МБ/с.
 - Тестовый аккаунт владельца (FelixTheCatW): в окне 2025-01-01…2025-02-04 и на HF-зеркале 2025-06-01…07
   событий 0 (скан всех файлов) — демо-прогон `run_repo` сделан на `pytorch/pytorch`. В 2026 декабрьский поток
-  GH Archive деградирован (у `study-etl` за 1–16.12 одно событие → Quality FAIL); полноценный архив 2026 —
+  GH Archive деградирован (у `study-etl` за 1–16.12 одно событие → FAIL Data Quality Gate); полноценный архив 2026 —
   апрель–июнь (`ai-diploma-konys_yl88` — 19 событий 12–29.04.2026; `infomath-study` — 14 событий 7.06–2.07.2026).
 - Для среза одного репозитория порог `max_rejected_ratio` ослаблен до 0,5 (в REJECTED попадают и глобальные
   битые строки raw; остальные правила качества без изменений).

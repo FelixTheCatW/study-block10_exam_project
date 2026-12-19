@@ -82,7 +82,8 @@
         "release_tag",
         "review_state"
       ],
-      "columns_count": 23
+      "columns_count": 23,
+      "transform": "очистка и приведение типов (timestamp UTC, числовые id, boolean merge), базовые признаки event_date/event_hour/event_month, разворот payload"
     },
     "rejected": {
       "path": "data/rejected",
@@ -100,7 +101,8 @@
       ],
       "breakdown": {
         "unknown_event_type": 110
-      }
+      },
+      "reject_reason": "причина отклонения: parse_error, missing_required_field:<field>, invalid_timestamp, unknown_event_type"
     },
     "silver": {
       "path": "data/silver",
@@ -211,6 +213,24 @@
         }
       }
     }
+  },
+  "transform": {
+    "terms": "пакеты = часовые файлы RAW; очистка и приведение типов; базовые признаки; CLEAN — принятые строки, REJECTED — отклонённые строки с причиной отклонения",
+    "idempotency": "checkpoint по SHA-256 пакета (state/checkpoint.json); повторный запуск без изменений — NOOP; --simulate-failure имитирует сбой, пакет переобрабатывается заново"
+  },
+  "quality_gate": {
+    "name": "Data Quality Gate",
+    "journal": "reports/quality_log.json (правило, значение, порог, статус PASS/WARN/FAIL)",
+    "alerts": "reports/alerts.json",
+    "rules": {
+      "rejected_ratio": "rejected / (clean + rejected) <= max_rejected_ratio (FAIL) — баланс CLEAN/REJECTED",
+      "duplicate_ids": "count(*) = count(distinct id) в CLEAN (WARN)",
+      "null_ratio_required": "доля пустых обязательных полей (repo_name, actor_login, created_at) <= max_null_ratio_required (WARN)",
+      "payload_size_sane": "нет отрицательных payload_size и доля > 1000 <= max_large_payload_ratio (WARN)",
+      "clean_not_empty": "CLEAN не пуст (FAIL)",
+      "time_window": "created_at внутри окна из конфига (WARN)"
+    },
+    "on_fail": "Report пропускается, последующие стадии skipped, статус запуска quality_failed"
   },
   "definitions": {
     "push_events": "type = PushEvent",

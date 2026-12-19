@@ -4,6 +4,7 @@
 (Nano Banana Pro / Gemini 3 Pro Image, подписи на русском). Числа на листах — базовый прогон:
 831 файл RAW, 150 007 событий, 35 суток, 26 репозиториев, 4 темы (окно 2025-01-01…2025-02-04).
 `01_star_dwh.png` изначально был получен в WebP и сконвертирован в PNG.
+На листах подпись «Quality Gate» / «Quality PASS» означает Data Quality Gate (6 проверок).
 
 ![01_star_dwh](01_star_dwh.png)
 *01_star_dwh — звезда/снежинка DWH: `fact_events` (23 поля) + 5 измерений (промпт §1).*
@@ -32,7 +33,7 @@
 - **02_gold_marts** — совпадает: `daily_mart` 140, `repo_mart` 799, `topic_mart` 140,
   `actor_mart` 36 225, `pr_mart` 7 199; `merged = true` 2 162, `merge_days` заполнен 2 162.
 - **03_pipeline** — совпадает: 831 файл / 74 ГБ / 174 996 209 строк; REJECTED 110; CLEAN 150 007 (23 колонки);
-  Quality 6 правил, WARN `payload_size_sane` 0,004911; Silver 150 007 (2 партиции); DWH и витрины;
+  Data Quality Gate (на листе — Quality) 6 проверок, WARN `payload_size_sane` 0,004911; Silver 150 007 (2 партиции); DWH и витрины;
   Reconcile 150 007 / 913 397 / 26 репо / дублей 0; KPI; тайминги оркестратора (extract 0,03; transform 0,01;
   quality 9,91; silver 5,82; gold 17,07; reconcile 2,76; metrics 3,03; charts 3,55; report 1,81 с);
   `bi_report.html` ~220 КБ (фактически 219 822 Б). Единственное расхождение: на листе «CLEAN · 16 файлов» —
@@ -50,7 +51,7 @@
   пример `reports/repos/pytorch__pytorch` — 60 780 событий, 35 дней, 1,17 МБ; `ollama__ollama` — 18 337, 0,99 МБ.
   Пример «демо run_repo 2025-01-01…02 — 2 021 событие, 0,77 МБ» относится к первому демо-прогону; текущий
   `reports/runs/pytorch__pytorch/report.html` — полный прогон (62 331 событие, 1,17 МБ).
-- **06_overview** — совпадает: 831 файл, 74 ГБ, 150 007, Quality PASS, DWH 150 007 + 5 измерений, Gold
+- **06_overview** — совпадает: 831 файл, 74 ГБ, 150 007, Data Quality Gate PASS (на листе — Quality PASS), DWH 150 007 + 5 измерений, Gold
   140 / 799 / 140 / 36 225 / 7 199, KPI 26 097,0571 / 0,400488 / 231,1825, Reconcile 3/3, 34 680 (24 бота),
   `dim_date` 831, 70 тестов / 2 skipped, стек (Python 3.14, pyspark 4.0.1, matplotlib, pytest, ruff).
 

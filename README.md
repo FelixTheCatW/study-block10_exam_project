@@ -22,8 +22,8 @@
 | Этап | Модуль | Что делает | Результат |
 |---|---|---|---|
 | Extract | [src/extract.py](src/extract.py) | скачивает часовые файлы GH Archive (`YYYY-MM-DD-H.json.gz`) по окну из конфига, считает SHA-256, ведёт манифест; повторный запуск — NOOP без сети | `data/raw/YYYY-MM-DD/H.json.gz`, `data/raw/raw_manifest.json` |
-| Transform | [src/transform.py](src/transform.py) | читает новые raw-файлы (checkpoint по SHA-256), парсит JSON со схемой, отбирает события целевых репозиториев, раскладывает на CLEAN и REJECTED с причиной отказа | `data/clean/` (Parquet), `data/rejected/` (JSONL), `state/checkpoint.json` |
-| Quality Gate | [src/quality.py](src/quality.py) | 6 правил: `rejected_ratio`, `duplicate_ids`, `null_ratio_required`, `payload_size_sane`, `clean_not_empty`, `time_window`; при FAIL конвейер останавливается | `reports/quality_log.json`, `reports/alerts.json` |
+| Transform | [src/transform.py](src/transform.py) | очистка и приведение типов: разбор JSON со схемой, отбор целевых репозиториев, расчёт базовых признаков (`event_date`, `event_hour`, `event_month`), разворот `payload` в плоские признаки; распределение строк в CLEAN и REJECTED с причиной отклонения; checkpoint по SHA-256 (идемпотентность, NOOP) | `data/clean/` (Parquet), `data/rejected/` (JSONL), `state/checkpoint.json` |
+| Data Quality Gate | [src/quality.py](src/quality.py) | проверки качества: дубли ID, пропуски обязательных полей, корректность диапазонов и дат, непустой CLEAN, доля отклонённых в пределах порога; журнал качества и алерты; при FAIL конвейер останавливается до сборки отчёта | `reports/quality_log.json`, `reports/alerts.json` |
 | Silver | [src/silver.py](src/silver.py) | дедупликация CLEAN по `id`, запись Parquet с партициями `event_month` (dynamic overwrite затронутых месяцев) | `data/silver/event_month=YYYY-MM/` |
 | Gold: DWH и витрины | [src/dwh.py](src/dwh.py), [src/marts.py](src/marts.py) | строит модель «звезда» (`fact_events` + 5 измерений) и 5 витрин на Spark SQL поверх Silver | `data/gold/dwh/`, `data/gold/<mart>/` |
 | Reconcile | [src/reconcile.py](src/reconcile.py) | 3 сверки: количество строк CLEAN = Silver = витрины; сумма коммитов PushEvent = витрины; репозитории и уникальность `id` | `reports/final_report.json` |
@@ -34,8 +34,57 @@
 ![Пайплайн слоёв](docs/schemes/03_pipeline.png)
 
 Оркестратор — [src/orchestrator.py](src/orchestrator.py): `reports/task_log.jsonl`, `run_summary.json`,
-`timings.csv`, `alerts.json`; при `Quality = FAIL` стадии после quality помечаются `skipped`, отчёт
+`timings.csv`, `alerts.json`; при FAIL Data Quality Gate стадии после quality помечаются `skipped`, отчёт
 не собирается, статус `quality_failed`.
+
+### Transform: очистка и подготовка данных
+
+Transform читает **RAW** (неизменяемые часовые пакеты GH Archive) и превращает их в две таблицы:
+**CLEAN** — принятые строки и **REJECTED** — отклонённые строки с **причиной отклонения**. Исходники
+не изменяются; повторный запуск даёт тот же результат (идемпотентность). Роль **STAGING** (данные,
+прочитанные без исправлений) выполняет слой RAW и манифест: отдельный каталог staging в проекте
+не выделяется.
+
+Порядок очистки:
+
+1. чтение пакета JSON с явной схемой (`PERMISSIVE`): битая строка не роняет задачу, а попадает в
+   REJECTED с причиной `parse_error`;
+2. отбор области анализа — строки репозиториев из `topics_mapping` (остальные отбрасываются);
+3. **приведение типов** и расчёт **базовых признаков**: `created_at` → timestamp UTC, `event_date`,
+   `event_hour`, `event_month`; числовые id; boolean-флаг merge;
+4. разворот вложенного `payload` в плоские поля: коммиты (`payload_size`), PR (`pr_action`, `pr_number`,
+   `pr_merged`, `pr_merged_at`, `pr_created_at`), issues (`issue_action`, `issue_number`,
+   `issue_created_at`), ревью (`review_state`), релизы (`release_tag`);
+5. контроль обязательных полей и допустимых значений: `missing_required_field:<поле>`,
+   `invalid_timestamp`, `unknown_event_type` — такие строки откладываются в REJECTED с причиной;
+6. запись CLEAN в Parquet и REJECTED в JSONL, обновление **checkpoint** по SHA-256 пакета.
+
+**Инкрементальная обработка и восстановление после сбоя:** checkpoint хранит SHA-256 каждого
+обработанного пакета (а не только имя файла); повторный запуск без новых или изменённых пакетов —
+**NOOP**, обрабатываются только новые или изменённые файлы (`--simulate-failure` имитирует сбой;
+пакет без отметки в checkpoint обрабатывается заново при следующем запуске).
+
+### Data Quality Gate: контроль качества и журнал
+
+**Data Quality Gate** стоит между Transform и загрузкой (Load) в Silver/DWH: если проверка не
+пройдена, публиковать отчёт нельзя — стадия Report и последующие не выполняются, статус запуска
+`quality_failed`. Правила те же по смыслу, что в уроках блока 10: нет повторов ID, нет недопустимых
+пропусков, значения в корректных диапазонах, даты внутри окна, CLEAN не пуст и доля отклонённых
+строк в пределах порога.
+
+| Правило | Что проверяет | Статус при нарушении |
+|---|---|---|
+| `clean_not_empty` | CLEAN не пуст — есть данные для витрин и отчёта | FAIL |
+| `rejected_ratio` | баланс «прочитано → CLEAN + REJECTED»: доля REJECTED не выше порога из конфига | FAIL |
+| `duplicate_ids` | нет повторяющихся `id` в CLEAN | WARN |
+| `null_ratio_required` | доля пустых обязательных значений (`repo_name`, `actor_login`, `created_at`) в пределах порога | WARN |
+| `payload_size_sane` | размер пуша не отрицательный и доля «подозрительно больших» не выше порога | WARN |
+| `time_window` | все события попадают в окно из конфига | WARN |
+
+Результат каждой проверки пишется в **журнал качества** `reports/quality_log.json` (правило, значение,
+порог, статус PASS/WARN/FAIL), предупреждения и провалы — в **журнал алертов** `reports/alerts.json`.
+WARN не останавливает конвейер, FAIL останавливает; счётчики CLEAN/REJECTED в том же журнале
+показывают, что прочитанное в области анализа распределено между CLEAN и REJECTED без потерь.
 
 ## Модель данных
 
@@ -224,7 +273,7 @@ uv run ruff check src tests
 | [configs/pipeline_config.json](configs/pipeline_config.json) | единый конфиг: источник, окно, репозитории/темы, пути, пороги, допустимые типы |
 | [src/extract.py](src/extract.py) | скачивание RAW, манифест, SHA-256, NOOP; CLI `python -m src.extract` |
 | [src/transform.py](src/transform.py) | RAW → CLEAN (Parquet) / REJECTED (JSONL), checkpoint |
-| [src/quality.py](src/quality.py) | Quality Gate: 6 правил, `quality_log.json`, `alerts.json` |
+| [src/quality.py](src/quality.py) | Data Quality Gate: 6 проверок, журнал качества `quality_log.json`, `alerts.json` |
 | [src/silver.py](src/silver.py) | Silver: дедуп по `id`, партиции `event_month` |
 | [src/dwh.py](src/dwh.py) | DWH: `fact_events` + 5 измерений |
 | [src/marts.py](src/marts.py) | 5 Gold-витрин на Spark SQL |
@@ -251,5 +300,5 @@ uv run ruff check src tests
   и добавляет `%HADOOP_HOME%\bin` в `PATH` (без этого на Windows падает запись Parquet).
 - Источник `data.gharchive.org` периодически троттлит соединения, отдельные часы могут быть недоступны —
   окно и состав файлов задаются конфигом, недостающие файлы transform подхватит как pending.
-- Пороги качества, список допустимых типов событий, темы и репозитории вынесены в конфиг; при `Quality = FAIL`
+- Пороги качества, список допустимых типов событий, темы и репозитории вынесены в конфиг; при FAIL Data Quality Gate
   конвейер останавливается до сборки отчёта.

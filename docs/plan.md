@@ -130,7 +130,7 @@ study-block10_exam_project/
     config.py                  загрузка/валидация конфига; пути; никаких хардкодов
     extract.py                 скачивание, sha256, checkpoint, NOOP, retry
     transform.py               Spark: CLEAN / REJECTED, причины, производные поля, topic
-    quality.py                 правила Quality Gate → quality_log.json, alerts
+    quality.py                 правила Data Quality Gate → quality_log.json, alerts
     spark_session.py           SparkSession local, настройки (shuffle, ui)
     silver.py                  дедуп по id, partitionBy(event_month), overwrite/append/NOOP
     dwh.py                     fact_events + dim_* (звезда), is_bot
@@ -175,9 +175,9 @@ study-block10_exam_project/
 
 **Приёмка:** 72 файла в `data/raw`; повторный запуск — 72 NOOP; после имитации сбоя файл перерабатывается; sha256 в checkpoint совпадает с `sha256sum`.
 
-### Фаза 2. CLEAN / REJECTED + Quality Gate — 2 ч
+### Фаза 2. CLEAN / REJECTED + Data Quality Gate — 2 ч
 - `transform.py` (Spark): чтение `text`, `from_json` по схеме события (payload — struct; fallback на строку/`parse_error`), правила REJECTED по 4.2 (`parse_error`, `missing_required_field:<field>`, `invalid_timestamp`, `unknown_event_type`), производные поля (`event_date`, `event_hour`, `event_month`, `payload_size`, `pr_action`, `pr_number`, `pr_merged`, `pr_merged_at`, `issue_action`, `release_tag`), `topic` по `topics_mapping` (матчинг по `lower(repo_name)`), CLEAN в Parquet (partitioned `event_date`), REJECTED в JSONL с `reject_reason`.
-- `quality.py`: 6 правил раздела 4.3 → `quality_log.json`; FAIL → `alerts.json`, Report пропускается; предупреждение на `payload_size < 0` и долю `> 1000`.
+- `quality.py`: 6 проверок раздела 4.3 → `quality_log.json`; FAIL → `alerts.json`, Report пропускается; предупреждение на `payload_size < 0` и долю `> 1000`.
 
 **Приёмка:** `quality_log.json` заполнен (правило/значение/порог/статус); доля REJECTED ≤ 5 %; CLEAN не пуст; null-доля обязательных полей ≤ 1 %; предупреждения пишутся.
 
@@ -201,12 +201,12 @@ study-block10_exam_project/
 **Приёмка:** HTML открывается локально без сети; смена фильтра меняет KPI/таблицы/графики; 4 KPI-карточки + ≥ 2 PNG; insights не содержат утверждений вне данных.
 
 ### Фаза 6. Оркестрация, сверки, документы — 1.5 ч
-- `orchestrator.py`: DAG Extract→Transform→Quality→Report, `context`, `task_log.jsonl`, `alerts.json`, `run_summary.json`, пропуск Report при FAIL Quality; стадии вызываются через `main.py`.
+- `orchestrator.py`: DAG Extract→Transform→Quality→Report, `context`, `task_log.jsonl`, `alerts.json`, `run_summary.json`, пропуск Report при FAIL Data Quality Gate; стадии вызываются через `main.py`.
 - `reconcile.py`: 3 проверки раздела 10 → `final_report.json` (`check`, `expected`, `actual`, `status`).
 - `timings.csv` + фрагменты `explain()`: `repartition`, `cache()/unpersist()`, broadcast, skew по `type`; в README — оговорка 10.7 о малом объёме.
 - Документы 10.11: `PROJECT_BRIEF.md`, `ARCHITECTURE.md`, `DATA_CONTRACT.json`, `ACCEPTANCE_CRITERIA.md` (5 критериев), `README.md`, `DEFENSE_PLAN.md`, `project_readiness.json`.
 
-**Приёмка:** один запуск `main.py --full` собирает все артефакты; при FAIL Quality отчёт не собирается; `final_report.json` — все 3 проверки `passed`.
+**Приёмка:** один запуск `main.py --full` собирает все артефакты; при FAIL Data Quality Gate отчёт не собирается; `final_report.json` — все 3 проверки `passed`.
 
 ### Фаза 7. Тесты, повторный прогон, приёмка — 1 ч
 - `pytest`: конфиг; extract (NOOP, хеш, восстановление); transform (все причины REJECTED); quality (FAIL-ветка); silver (дедуп, append/NOOP); формулы витрин и KPI на мини-фреймах; reconcile; отчёт.
@@ -271,7 +271,7 @@ study-block10_exam_project/
 | D19 | bi_report.html автономный: CSS inline, PNG base64, без CDN | 18.12.2026 | принято |
 | D20 | Фильтры отчёта через reports/report_config.json (period, topic, repo) | 18.12.2026 | принято |
 | D21 | Extract в DAG — проверка покрытия RAW манифестом без сети (скачивание — CLI src.extract) | 18.12.2026 | принято |
-| D22 | Оркестратор: task_log.jsonl, run_summary.json, timings.csv, alerts.json; после Quality FAIL остальное skipped | 18.12.2026 | принято |
+| D22 | Оркестратор: task_log.jsonl, run_summary.json, timings.csv, alerts.json; после FAIL Data Quality Gate остальное skipped | 18.12.2026 | принято |
 | D23 | Документы 10.11 — статические md/json в docs/ + reports/project_readiness.json | 18.12.2026 | принято |
 | D24 | Отчёт `--full` в src/main.py; `--stage <имя>` для одиночных стадий | 18.12.2026 | принято |
 | D25 | Silver/CLEAN/fact_events расширены до 23 колонок: + `pr_created_at`, `issue_number`, `issue_created_at`, `review_state`; `pr_number` также у PullRequestReviewEvent/PullRequestReviewCommentEvent; `pr_mart.opened_at = COALESCE(min(pr_created_at), min(created_at события opened))` (7 199 строк, merged 2 162) | 18.12.2026 | принято |
@@ -281,7 +281,7 @@ study-block10_exam_project/
 
 ---
 
-## 9. Обновление 17.12.2026: фактическое сырьё и этап 2 (Transform + Quality Gate)
+## 9. Обновление 17.12.2026: фактическое сырьё и этап 2 (Transform + Data Quality Gate)
 
 ### 9.1. Состояние на начало этапа 2
 
@@ -309,7 +309,7 @@ study-block10_exam_project/
 - Конфиги `configs/repositories*.json` пока содержат `window` 2025-01-01…2026-12-01 — надо
   привести к фактическому окну (D11).
 
-### 9.2. Этап 2: Transform (CLEAN/REJECTED) + Quality Gate — объём работ
+### 9.2. Этап 2: Transform (CLEAN/REJECTED) + Data Quality Gate — объём работ
 
 1. `pyproject.toml`: `pyspark==4.0.1` (dev-зависимости без изменений).
 2. `src/spark_session.py`: SparkSession `local[12]`, `HADOOP_HOME=C:\hadoop` (из окружения или
@@ -330,14 +330,14 @@ study-block10_exam_project/
    - `state/checkpoint.json`: по файлу `sha256` (из raw_manifest), `status` (`done`/`failed`/`noop`),
      `rows_clean`, `rows_rejected`, `processed_at`; повторный запуск — NOOP; имитация сбоя
      (`--simulate-failure <файл>`) — переобработка при следующем запуске.
-4. `src/quality.py`: 6 правил §4.3 → `reports/quality_log.json` (правило, значение, порог, статус)
+4. `src/quality.py`: 6 проверок §4.3 → `reports/quality_log.json` (правило, значение, порог, статус)
    и `reports/alerts.json`: доля REJECTED ≤ 0,05 (FAIL), дубли `id` в CLEAN = 0 (до дедупа —
    фиксируем число), null-доля обязательных полей ≤ 0,01 (alert), `payload_size` без
    отрицательных и доля > 1000 ≤ 0,001 (warning), CLEAN count > 0 (FAIL), окно времени
    (warning/FAIL по конфигу).
 5. `src/main.py` (пока `python -m src.main --stage transform|quality`; `--full` — в фазе 6).
 6. Тесты (pytest, синтетические .json.gz): все 4 причины REJECTED, производные поля, topic,
-   NOOP/повтор, FAIL-ветка Quality Gate; Spark-сессия — сессионной фикстурой (старт ~43 с,
+   NOOP/повтор, FAIL-ветка Data Quality Gate; Spark-сессия — сессионной фикстурой (старт ~43 с,
    этап тестов ~1–2 мин).
 7. Приёмка этапа: `python -m src.main --stage transform` по 840 файлам → `data/clean`
    (партиции 2025-01, 2025-02), `data/rejected`, checkpoint, `quality_log.json` без FAIL;
@@ -414,7 +414,7 @@ study-block10_exam_project/
 - Докачаны 9 часов 2025-02-04 h15–23 (1,13 ГБ) и выполнен полный цикл
   `src.run_repo pytorch/pytorch --start 2025-01-01 --end 2025-02-04` на 840 файлах: `status ok`, 9 задач,
   62 331 событие (792 новых файла → +60 310 clean / 93 rejected; 48 файлов уже были в checkpoint), transform
-  4 513 с (весь прогон 16:30:08 → 18:06:33), Quality PASS (WARN `payload_size_sane`), `dim_actor` 2 484,
+  4 513 с (весь прогон 16:30:08 → 18:06:33), Data Quality Gate PASS (WARN `payload_size_sane`), `dim_actor` 2 484,
   `dim_date` 838, `daily/repo/topic_mart` 35/35/35, `actor_mart` 2 483, `pr_mart` 2 238, reconcile 3/3, KPI
   Pulse 21 853,6571 / Engagement 0,385282 / Breadth 39,8357; отчёты — `reports/runs/pytorch__pytorch/`.
 - Исправления: `src/spark_session.py` добавляет `%HADOOP_HOME%\bin` в `PATH` (без этого запись Parquet на
