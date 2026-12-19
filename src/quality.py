@@ -47,9 +47,12 @@ class QualityGate:
         ).first()
         rejected_count = rejected.count()
 
-        ratio = rejected_count / ((a["clean"] + rejected_count) or 1)
-        null_ratio = (a["null_repo"] + a["null_actor"] + a["null_ts"]) / (3 * a["clean"] or 1)
-        large_ratio = a["large_size"] / (a["size_rows"] or 1)
+        clean_n = a["clean"] or 0
+        neg_size = a["neg_size"] or 0
+        null_sum = (a["null_repo"] or 0) + (a["null_actor"] or 0) + (a["null_ts"] or 0)
+        ratio = rejected_count / ((clean_n + rejected_count) or 1)
+        null_ratio = null_sum / (3 * clean_n or 1)
+        large_ratio = (a["large_size"] or 0) / (a["size_rows"] or 1)
         start = datetime.fromisoformat(self.cfg["source"]["window"]["start"]) - timedelta(hours=1)
         end = datetime.fromisoformat(self.cfg["source"]["window"]["end"]) + timedelta(days=1, hours=1)
         in_window = bool(a["min_ts"]) and a["min_ts"] >= start and a["max_ts"] <= end
@@ -62,7 +65,7 @@ class QualityGate:
                 ratio <= self.th["max_rejected_ratio"],
                 "FAIL",
             ),
-            rule("duplicate_ids", a["clean"] - a["ids"], 0, a["clean"] == a["ids"], "WARN"),
+            rule("duplicate_ids", clean_n - a["ids"], 0, clean_n == a["ids"], "WARN"),
             rule(
                 "null_ratio_required",
                 round(null_ratio, 6),
@@ -72,12 +75,12 @@ class QualityGate:
             ),
             rule(
                 "payload_size_sane",
-                {"negative": a["neg_size"], "large_ratio": round(large_ratio, 6)},
+                {"negative": neg_size, "large_ratio": round(large_ratio, 6)},
                 {"negative": 0, "max_large_ratio": self.th["max_large_payload_ratio"]},
-                a["neg_size"] == 0 and large_ratio <= self.th["max_large_payload_ratio"],
+                neg_size == 0 and large_ratio <= self.th["max_large_payload_ratio"],
                 "WARN",
             ),
-            rule("clean_not_empty", a["clean"], "> 0", a["clean"] > 0, "FAIL"),
+            rule("clean_not_empty", clean_n, "> 0", clean_n > 0, "FAIL"),
             rule(
                 "time_window",
                 {"min": str(a["min_ts"]), "max": str(a["max_ts"])},
@@ -98,4 +101,4 @@ class QualityGate:
         (reports / "alerts.json").write_text(
             json.dumps(alerts, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        return {"status": status, "clean": a["clean"], "rejected": rejected_count}
+        return {"status": status, "clean": clean_n, "rejected": rejected_count}

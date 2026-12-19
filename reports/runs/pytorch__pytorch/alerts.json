@@ -1,0 +1,14 @@
+[
+  {
+    "rule": "payload_size_sane",
+    "value": {
+      "negative": 0,
+      "large_ratio": 0.008429
+    },
+    "threshold": {
+      "negative": 0,
+      "max_large_ratio": 0.001
+    },
+    "status": "WARN"
+  }
+]

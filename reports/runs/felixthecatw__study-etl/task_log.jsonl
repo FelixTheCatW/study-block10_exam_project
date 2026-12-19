@@ -1,0 +1,9 @@
+{"task": "extract", "started_at": "2026-12-19T06:33:28Z", "finished_at": "2026-12-19T06:33:28Z", "status": "ok", "details": {"files": 384, "pending": 0, "rows_total": 0}}
+{"task": "transform", "started_at": "2026-12-19T06:33:28Z", "finished_at": "2026-12-19T06:33:28Z", "status": "ok", "details": {"files": 0, "rows_clean": 0, "rows_rejected": 0, "status": "noop"}}
+{"task": "quality", "started_at": "2026-12-19T06:33:28Z", "finished_at": "2026-12-19T06:33:34Z", "status": "ok", "details": {"status": "FAIL", "clean": 1, "rejected": 40}}
+{"task": "silver", "started_at": "2026-12-19T06:33:34Z", "finished_at": "2026-12-19T06:33:34Z", "status": "skipped", "details": {}}
+{"task": "gold", "started_at": "2026-12-19T06:33:34Z", "finished_at": "2026-12-19T06:33:34Z", "status": "skipped", "details": {}}
+{"task": "reconcile", "started_at": "2026-12-19T06:33:34Z", "finished_at": "2026-12-19T06:33:34Z", "status": "skipped", "details": {}}
+{"task": "metrics", "started_at": "2026-12-19T06:33:34Z", "finished_at": "2026-12-19T06:33:34Z", "status": "skipped", "details": {}}
+{"task": "charts", "started_at": "2026-12-19T06:33:34Z", "finished_at": "2026-12-19T06:33:34Z", "status": "skipped", "details": {}}
+{"task": "report", "started_at": "2026-12-19T06:33:34Z", "finished_at": "2026-12-19T06:33:34Z", "status": "skipped", "details": {}}

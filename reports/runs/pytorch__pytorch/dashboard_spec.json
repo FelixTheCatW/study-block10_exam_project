@@ -1,0 +1,38 @@
+{
+  "cards": [
+    {
+      "id": "events",
+      "title": "Events"
+    },
+    {
+      "id": "development_pulse",
+      "title": "Development Pulse",
+      "chart": "area"
+    },
+    {
+      "id": "community_engagement",
+      "title": "Community Engagement",
+      "chart": "donut"
+    },
+    {
+      "id": "contributor_breadth",
+      "title": "Contributor Breadth",
+      "chart": "sparkline"
+    }
+  ],
+  "charts": [
+    "heatmap",
+    "pareto",
+    "slope",
+    "funnel"
+  ],
+  "tables": [
+    "topics",
+    "top_repos"
+  ],
+  "filters": [
+    "topic",
+    "repo"
+  ],
+  "topic_momentum": "DoD (окно 35 дней, D5)"
+}

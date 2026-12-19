@@ -1,0 +1,10 @@
+task,seconds
+extract,0.018
+transform,4513.07
+quality,2.203
+silver,4.784
+gold,11.33
+reconcile,2.205
+metrics,2.17
+charts,2.843
+report,1.272

@@ -1,17 +1,17 @@
 {
-  "started_at": "2026-12-18T09:22:42Z",
-  "finished_at": "2026-12-18T09:23:26Z",
+  "started_at": "2026-12-19T16:45:52Z",
+  "finished_at": "2026-12-19T16:46:37Z",
   "status": "ok",
   "timings": {
-    "extract": 0.031,
-    "transform": 0.009,
-    "quality": 9.91,
-    "silver": 5.815,
-    "gold": 17.065,
-    "reconcile": 2.756,
-    "metrics": 3.029,
-    "charts": 3.548,
-    "report": 1.809
+    "extract": 0.012,
+    "transform": 0.013,
+    "quality": 8.463,
+    "silver": 7.155,
+    "gold": 17.568,
+    "reconcile": 3.131,
+    "metrics": 3.325,
+    "charts": 3.118,
+    "report": 1.77
   },
   "results": {
     "extract": {
