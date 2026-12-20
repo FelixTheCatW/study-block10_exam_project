@@ -28,7 +28,7 @@
   ],
   "tables": [
     "topics",
-    "top_repos"
+    "repos"
   ],
   "filters": [
     "topic",

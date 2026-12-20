@@ -254,8 +254,9 @@ uv run ruff check src tests
 
 ## Отчёты и схемы
 
-- `reports/bi_report.html` — сводный BI-отчёт по окну: KPI-карточки, таблицы «Темы» и «Топ-10
-  репозиториев», инсайты, 4 встроенных PNG.
+- `reports/bi_report.html` — сводный BI-отчёт по окну: KPI-карточки, таблицы «Темы» и
+  «Репозитории анализа» (все репозитории среза; название ведёт на отчёт по репозиторию
+  `reports/repos/<owner__repo>/report.html`, рядом ссылка на GitHub), инсайты, 4 встроенных PNG.
 - `reports/repos/<owner__repo>/report.html` — отчёт по одному репозиторию (9 графиков с пояснениями).
 - `reports/runs/<owner__repo>/` — то же для изолированного прогона через `run_repo`.
 - Метрики, словарь и устройство дашборда: [reports/metrics_dictionary.json](reports/metrics_dictionary.json),

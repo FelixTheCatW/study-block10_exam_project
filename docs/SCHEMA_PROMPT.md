@@ -290,7 +290,7 @@ FK (синяя стрелка-цепочка), имя поля моношири�
   файл «reports/bi_report.html · ~220 КБ · автономный: CSS inline, 4 PNG в base64, без CDN»;
   четыре карточки KPI: «Development Pulse 26 097,0571 коммитов/день», «Community Engagement 0,400488», «Contributor Breadth 231,1825», «Topic Momentum DoD: cnn +5,35 % · diffusion −37,46 % · ml −35,91 % · transformers −32,13 %»;
   четыре миниатюры-иконки графиков с подписями: «heatmap — день недели × час», «pareto — топ-20 акторов», «slope — доли тем по дням», «funnel — Watch → Fork → PR opened → PR merged» (каждый файл reports/charts/*.png);
-  строки списком: «таблицы: Темы · Топ-10 репозиториев», «фильтры report_config.json: period · topic · repo (пример topic=diffusion → 3 события вместо 150 007)», «metrics_dictionary.json — 13 метрик».
+  строки списком: «таблицы: Темы · Репозитории анализа (все, со ссылками на отчёт и GitHub)», «фильтры report_config.json: period · topic · repo (пример topic=diffusion → 3 события вместо 150 007)», «metrics_dictionary.json — 13 метрик».
 
 ПРАВАЯ КОЛОНКА (шапка #F08C00) «Отчёт по репозиторию» — девять карточек графиков, сгруппированных
 скобками-подложками по группам, у каждой карточки имя файла и 1–2 строки «что показывает»:

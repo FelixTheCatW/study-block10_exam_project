@@ -9,6 +9,7 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
+from .config import repo_slug
 from .metrics import ENGAGEMENT_TYPES, ratio
 
 CSS = (
@@ -27,7 +28,7 @@ DASHBOARD_SPEC = {
         {"id": "contributor_breadth", "title": "Contributor Breadth", "chart": "sparkline"},
     ],
     "charts": ["heatmap", "pareto", "slope", "funnel"],
-    "tables": ["topics", "top_repos"],
+    "tables": ["topics", "repos"],
     "filters": ["topic", "repo"],
     "topic_momentum": "DoD (окно 35 дней, D5)",
 }
@@ -114,6 +115,14 @@ class Report:
         body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
         return f"<h3>{title}</h3><table><tr>{head}</tr>{body}</table>"
 
+    def repo_href(self, repo: str) -> str:
+        """Относительная ссылка на отчёт по репозиторию из общего отчёта."""
+        base = self.cfg["paths"].get("repo_report")
+        if base:
+            rel = Path(base).relative_to(self.paths["reports"]).as_posix()
+            return f"{rel}/report.html"
+        return f"repos/{repo_slug(repo)}/report.html"
+
     def charts_html(self, reports: Path) -> str:
         """PNG из reports/charts встроить в HTML base64 (отчёт без внешних файлов)."""
         parts = []
@@ -136,18 +145,24 @@ class Report:
         s = self.filtered(conf)
         cards = self.cards(s)
         topics = s.groupBy("topic").count().orderBy(F.desc("count")).collect()
-        repos = s.groupBy("repo_name").count().orderBy(F.desc("count")).limit(10).collect()
+        repos = s.groupBy("repo_name").count().orderBy(F.desc("count")).collect()
         baseline = json.loads((reports / "baseline_kpi.json").read_text(encoding="utf-8"))
         insights = self.insights(cards, topics, baseline)
 
         cards_html = "".join(
             f'<div class="card"><div>{key}</div><b>{value}</b></div>' for key, value in cards.items()
         )
+        repo_rows = [
+            (
+                f'<a href="{self.repo_href(row["repo_name"])}">{row["repo_name"]}</a>',
+                row["count"],
+                f'<a href="https://github.com/{row["repo_name"]}">GitHub</a>',
+            )
+            for row in repos
+        ]
         tables = self.table_html(
             "Темы", ["topic", "events"], [(row["topic"], row["count"]) for row in topics]
-        ) + self.table_html(
-            "Топ-10 репозиториев", ["repo", "events"], [(row["repo_name"], row["count"]) for row in repos]
-        )
+        ) + self.table_html(f"Репозитории анализа ({len(repos)})", ["repo", "events", "github"], repo_rows)
         insights_html = "".join(f"<li>{text}</li>" for text in insights)
         head = (
             f"<h1>BI report: GH Archive {conf['period']['start']} … {conf['period']['end']}</h1>"

@@ -48,7 +48,10 @@ def test_report_is_standalone_with_kpi_and_charts(tmp_path, spark):
     html = (tmp_path / "reports" / "bi_report.html").read_text(encoding="utf-8")
     assert "development_pulse" in html and "community_engagement" in html
     assert html.count("data:image/png;base64,") == 4
-    assert "http://" not in html and "https://" not in html
+    assert html.count("https://github.com/") == 2
+    assert 'href="repos/a__r1/report.html"' in html and 'href="repos/b__r2/report.html"' in html
+    assert 'href="https://github.com/a/r1"' in html and 'href="https://github.com/b/r2"' in html
+    assert "Репозитории анализа (2)" in html and "Топ-10" not in html
     insights = json.loads((tmp_path / "reports" / "business_insights.json").read_text(encoding="utf-8"))
     assert any("ml" in text for text in insights)
     assert json.loads((tmp_path / "reports" / "dashboard_spec.json").read_text(encoding="utf-8"))["filters"]
