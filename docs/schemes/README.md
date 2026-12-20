@@ -30,8 +30,9 @@
   `dim_date` 831, `dim_repo` 26, `dim_topic` 4, `dim_event_type` 13; заполненность `pr_number` 29 617,
   `pr_created_at` 29 617, `pr_merged_at` 2 311, `issue_number` 38 412, `issue_created_at` 38 412,
   `review_state` 10 777; 35 суток × 24 − 9 часов 2025-02-04 = 831.
-- **02_gold_marts** — совпадает: `daily_mart` 140, `repo_mart` 799, `topic_mart` 140,
+- **02_gold_marts** — совпадает по строкам и мерам: `daily_mart` 140, `repo_mart` 799, `topic_mart` 140,
   `actor_mart` 36 225, `pr_mart` 7 199; `merged = true` 2 162, `merge_days` заполнен 2 162.
+  Не отражено на листе: новое поле `repo_mart.topic` (broadcast join `dim_repo`) — добавить при перерисовке.
 - **03_pipeline** — совпадает: 831 файл / 74 ГБ / 174 996 209 строк; REJECTED 110; CLEAN 150 007 (23 колонки);
   Data Quality Gate (на листе — Quality) 6 проверок, WARN `payload_size_sane` 0,004911; Silver 150 007 (2 партиции); DWH и витрины;
   Reconcile 150 007 / 913 397 / 26 репо / дублей 0; KPI; тайминги оркестратора (extract 0,03; transform 0,01;

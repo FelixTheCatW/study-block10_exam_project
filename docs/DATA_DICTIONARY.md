@@ -205,6 +205,7 @@ RAW (gz JSONL, 831 файл) ──► CLEAN (Parquet, 150 007) ──► SILVER
 |---|---|---|
 | `repo_name` | string | Репозиторий (часть ключа) |
 | `event_date` | date | Дата (часть ключа) |
+| `topic` | string | Тема репозитория — из `dim_repo` через явный broadcast join (`/*+ BROADCAST(dr) */`) |
 | `total_events` | bigint | Всего событий репозитория за день |
 | `noise_ratio` | double | `push_events / total_events` — доля «шумных» push-событий (Noise Ratio) |
 | `discussion_ratio` | double | `(IssuesEvent + IssueCommentEvent + PullRequestReviewEvent) / total_events` — доля обсуждений |

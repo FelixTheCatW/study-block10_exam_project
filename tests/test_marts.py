@@ -7,7 +7,7 @@ from datetime import date, datetime
 from helpers import clean_row, write_clean
 
 from src.dwh import Dwh
-from src.marts import Marts
+from src.marts import Marts, sql_queries
 from src.silver import build_silver
 
 ROWS = [
@@ -164,9 +164,16 @@ def test_repo_actor_and_pr_marts(tmp_path, spark):
     assert first["discussion_ratio"] == 0.0
     assert first["merge_rate"] == 0.0
     assert first["avg_commit_size"] == 4.0
+    assert first["topic"] == "ml"
     closed = repo[("a/r1", date(2025, 1, 2))]
     assert (closed["pr_opened"], closed["pr_merged"], closed["merge_rate"]) == (0, 1, None)
     assert repo[("b/r2", date(2025, 1, 2))]["discussion_ratio"] == 0.333333
+    assert repo[("b/r2", date(2025, 1, 2))]["topic"] == "diffusion"
+
+    assert "/*+ BROADCAST(dr) */" in sql_queries()["repo_mart"]
+    plan = spark.sql(sql_queries()["repo_mart"])
+    plan.collect()
+    assert "BroadcastHashJoin" in plan._jdf.queryExecution().executedPlan().toString()
 
     actor = keyed(read(spark, cfg, "actor_mart"), "actor_login", "topic")
     assert actor[("alice", "ml")]["rank_in_topic"] == 1

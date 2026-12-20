@@ -27,7 +27,7 @@
 | Silver | [src/silver.py](src/silver.py) | дедупликация CLEAN по `id`, запись Parquet с партициями `event_month` (dynamic overwrite затронутых месяцев) | `data/silver/event_month=YYYY-MM/` |
 | Gold: DWH и витрины | [src/dwh.py](src/dwh.py), [src/marts.py](src/marts.py) | строит модель «звезда» (`fact_events` + 5 измерений) и 5 витрин на Spark SQL поверх Silver | `data/gold/dwh/`, `data/gold/<mart>/` |
 | Reconcile | [src/reconcile.py](src/reconcile.py) | 3 сверки: количество строк CLEAN = Silver = витрины; сумма коммитов PushEvent = витрины; репозитории и уникальность `id` | `reports/final_report.json` |
-| Metrics | [src/metrics.py](src/metrics.py) | 4 KPI и 9 signature-метрик, словарь метрик с формулами и оговорками | `reports/baseline_kpi.json`, `reports/metrics_dictionary.json` |
+| Metrics | [src/metrics.py](src/metrics.py) | 4 KPI и 9 signature-метрик, словарь метрик с формулами и оговорками, замер перекоса по `type` | `reports/baseline_kpi.json`, `reports/metrics_dictionary.json`, `reports/skew_by_type.json` |
 | Charts | [src/charts.py](src/charts.py) | 4 графика: heatmap «день недели × час», Pareto акторов, slope долей тем, воронка Watch → Fork → PR → merge | `reports/charts/*.png` |
 | Report | [src/report.py](src/report.py) | автономный BI-отчёт (KPI-карточки, таблицы, инсайты, PNG в base64), машинное описание дашборда | `reports/bi_report.html`, `dashboard_spec.json`, `business_insights.json`, `report_config.json` |
 
@@ -136,7 +136,7 @@ WARN не останавливает конвейер, FAIL останавлив
 | Витрина | Гранулярность | Поля (меры) | Зачем |
 |---|---|---|---|
 | `daily_mart` | `event_date × topic` | `total_events`, `push_events`, `pr_events`, `issue_events`, `watch_events`, `fork_events`, `distinct_repos`, `distinct_actors`, `commits_sum` | дневная динамика по темам: объём активности, структура событий, коммиты, широта участников |
-| `repo_mart` | `repo_name × event_date` | `total_events`, `noise_ratio`, `discussion_ratio`, `pr_opened`, `pr_merged`, `merge_rate`, `avg_commit_size`, `watch_events`, `fork_events`, `distinct_actors` | сравнение репозиториев по качеству активности: доля шумных push и обсуждений, конверсия PR, размер коммитов, звёзды |
+| `repo_mart` | `repo_name × event_date` | `topic`, `total_events`, `noise_ratio`, `discussion_ratio`, `pr_opened`, `pr_merged`, `merge_rate`, `avg_commit_size`, `watch_events`, `fork_events`, `distinct_actors` | сравнение репозиториев по качеству активности: доля шумных push и обсуждений, конверсия PR, размер коммитов, звёзды; `topic` подтягивается через явный broadcast join с `dim_repo` (`/*+ BROADCAST(dr) */`) |
 | `topic_mart` | `topic × event_date` | `total_events`, `topic_share`, `top_repo`, `distinct_repos`, `distinct_actors`, `commits_sum` | конкуренция тем: доля темы в дне, лидер темы, широта и объём |
 | `actor_mart` | `actor_login × topic` | `total_events`, `push_events`, `pr_events`, `issue_events`, `rank_in_topic` | вклад и концентрация авторов (оконная `RANK()` внутри темы) |
 | `pr_mart` | `repo_name × pr_number` | `topic`, `opened_at`, `merged_at`, `merged`, `merge_days` | жизненный цикл PR: когда открыт/смержен, сколько дней жил (`datediff(merged_at, opened_at)`); `opened_at = COALESCE(min(pr_created_at), min(created_at события opened))` |
@@ -208,12 +208,14 @@ transform пропускает уже обработанные файлы (check
 | DWH (звезда) | `data/gold/dwh/fact_events`, `dim_event_type`, `dim_repo`, `dim_actor`, `dim_date`, `dim_topic` |
 | витрины | `data/gold/daily_mart`, `repo_mart`, `topic_mart`, `actor_mart`, `pr_mart` |
 | качество и сверки | `reports/quality_log.json`, `reports/alerts.json`, `reports/final_report.json` |
-| KPI и словарь метрик | `reports/baseline_kpi.json`, `reports/metrics_dictionary.json` |
+| KPI и словарь метрик | `reports/baseline_kpi.json`, `reports/metrics_dictionary.json`, `reports/skew_by_type.json` (замер перекоса по `type`) |
 | графики | `reports/charts/heatmap.png`, `pareto.png`, `slope.png`, `funnel.png` |
 | BI-отчёт | `reports/bi_report.html` (+ `dashboard_spec.json`, `business_insights.json`, `report_config.json`) |
 | журнал прогона | `reports/task_log.jsonl`, `run_summary.json`, `timings.csv` |
 
-`reports/bi_report.html` автономный: стили внутри, PNG встроены в base64, внешних ссылок нет —
+`reports/bi_report.html` автономный: стили внутри, PNG встроены в base64, внешних подключений (CDN,
+скриптов) нет; внешние ссылки — только GitHub в таблице репозиториев, рядом относительные ссылки на
+отчёты по репозиториям.
 открывается локально без сети. Срез отчёта задаётся в `reports/report_config.json` (`period`, `topic`, `repo`).
 
 ### 4. Отчёт по одному репозиторию
@@ -277,9 +279,9 @@ uv run ruff check src tests
 | [src/quality.py](src/quality.py) | Data Quality Gate: 6 проверок, журнал качества `quality_log.json`, `alerts.json` |
 | [src/silver.py](src/silver.py) | Silver: дедуп по `id`, партиции `event_month` |
 | [src/dwh.py](src/dwh.py) | DWH: `fact_events` + 5 измерений |
-| [src/marts.py](src/marts.py) | 5 Gold-витрин на Spark SQL |
+| [src/marts.py](src/marts.py) | 5 Gold-витрин на Spark SQL (temp view `silver` + broadcast join `dim_repo` в `repo_mart`) |
 | [src/reconcile.py](src/reconcile.py) | 3 сверки → `final_report.json` |
-| [src/metrics.py](src/metrics.py) | 4 KPI + 9 signature-метрик → `baseline_kpi.json`, `metrics_dictionary.json` |
+| [src/metrics.py](src/metrics.py) | 4 KPI + 9 signature-метрик + замер перекоса по `type` → `baseline_kpi.json`, `metrics_dictionary.json`, `skew_by_type.json` |
 | [src/charts.py](src/charts.py) | 4 графика → `reports/charts/*.png` |
 | [src/report.py](src/report.py) | `bi_report.html`, `dashboard_spec.json`, `business_insights.json` |
 | [src/repo_report.py](src/repo_report.py) | отчёт по одному репозиторию (9 PNG + HTML), CLI `python -m src.repo_report` |

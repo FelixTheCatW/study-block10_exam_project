@@ -10,7 +10,7 @@
 | 10.4 SparkSession local, read JSON/Parquet, schema, select/filter/withColumn, groupBy, join, temp view | `src/spark_session.py`, `src/transform.py`, `src/marts.py` |
 | 10.5 temp view, WHERE, GROUP BY, JOIN, CTE, оконная RANK(), таблица + график | `src/marts.py` (SQL: `RANK()`, `MAX_BY`, `SUM(...) OVER`, CTE), `src/charts.py` |
 | 10.6 Bronze/Silver/Gold, `partitionBy("event_month")`, overwrite vs append, инкремент месяца, чтение партиции, KPI | `src/silver.py`, `src/marts.py`, `src/metrics.py` |
-| 10.7 lazy, `repartition()`, `cache()`/`unpersist()`, `coalesce()`, `timings.csv`, оговорка о малом объёме; `explain()`, `broadcast()`, обработка `skew` в коде не реализованы | `src/orchestrator.py` (`timings.csv`), README (оговорка), `src/transform.py` (`persist`/`unpersist`, `repartition`/`coalesce`), `src/repo_report.py` (`cache`/`unpersist`) |
+| 10.7 lazy, `repartition()`, `cache()`/`unpersist()`, `coalesce()`, явный broadcast join `dim_repo` в `repo_mart`, замер перекоса по `type` (`skew_by_type.json`), `timings.csv`, оговорка о малом объёме; `explain()` не вызывается | `src/orchestrator.py` (`timings.csv`), README (оговорка), `src/transform.py` (`persist`/`unpersist`, `repartition`/`coalesce`), `src/repo_report.py` (`cache`/`unpersist`), `src/marts.py` (`BROADCAST(dr)`), `src/metrics.py` (`skew_by_type`) |
 | 10.8 словарь метрик, 4 KPI, витрины daily/repo/topic, metrics_dictionary.json, dashboard_spec.json | `src/metrics.py`, `reports/metrics_dictionary.json`, `reports/dashboard_spec.json` |
 | 10.9 report_config (период/тема/репозиторий), фильтры, KPI-карточки, PNG (фактически 4), drill-down, business_insights, bi_report.html | `src/report.py`, `reports/report_config.json`, `reports/business_insights.json`, `reports/bi_report.html` |
 | 10.10 DAG Extract → Transform → Data Quality Gate → Report, context, task_log, alerts, run_summary, пропуск Report при FAIL | `src/orchestrator.py`, `reports/task_log.jsonl`, `reports/run_summary.json`, `reports/alerts.json` |
@@ -97,8 +97,11 @@ transform 51,5 с (48 файлов), повторный запуск ~31 с.
 
 **Ограничение 10.7 (про малый объём).** 150 007 строк — на таких объёмах выигрыш от repartition /
 broadcast / обработки skew не доказывается; в README и timings.csv это зафиксировано, `explain()`
-доступен на любой стадии Spark. В коде из приёмов 10.7 есть `persist()/unpersist()`, `repartition(16, event_date)`
-и `coalesce(1)`; `broadcast()` и явной обработки `skew` (соля, замера перекоса) нет — это ограничение, а не забытый код.
+доступен на любой стадии Spark. Приёмы 10.7 в коде: `persist()/unpersist()`, `repartition(16, event_date)`
+и `coalesce(1)`, явный broadcast join `/*+ BROADCAST(dr) */` `repo_mart` с `dim_repo` (в плане
+`BroadcastHashJoin`) и демонстрационный замер перекоса по `type` в `reports/skew_by_type.json`
+(распределение, доли, `max/min`, `max/avg`; на базовом прогоне top — `IssueCommentEvent`, 21,68 %,
+`max_to_avg` = 2,8185).
 
 **Почему базовый прогон 150 007 на 831 файле, а отчёт по pytorch — 62 331 событие на 840?** Базовый срез
 зафиксирован на 831 файле: под него написаны документация и схемы. Для полного прогона по репозиторию

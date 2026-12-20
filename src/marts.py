@@ -39,13 +39,13 @@ def sql_queries() -> dict:
             COUNT(DISTINCT actor_login) AS distinct_actors
         FROM silver GROUP BY repo_name, event_date
     )
-    SELECT repo_name, event_date, total_events,
-        ROUND(push_events / total_events, 6) AS noise_ratio,
-        ROUND(discussion_events / total_events, 6) AS discussion_ratio,
-        pr_opened, pr_merged,
-        CASE WHEN pr_opened > 0 THEN ROUND(pr_merged / pr_opened, 6) END AS merge_rate,
-        avg_commit_size, watch_events, fork_events, distinct_actors
-    FROM a
+    SELECT /*+ BROADCAST(dr) */ a.repo_name, a.event_date, dr.topic, a.total_events,
+        ROUND(a.push_events / a.total_events, 6) AS noise_ratio,
+        ROUND(a.discussion_events / a.total_events, 6) AS discussion_ratio,
+        a.pr_opened, a.pr_merged,
+        CASE WHEN a.pr_opened > 0 THEN ROUND(a.pr_merged / a.pr_opened, 6) END AS merge_rate,
+        a.avg_commit_size, a.watch_events, a.fork_events, a.distinct_actors
+    FROM a JOIN dim_repo dr ON a.repo_name = dr.repo_name
     """
     topic = """
     WITH rc AS (
@@ -109,6 +109,7 @@ class Marts:
     def run(self) -> dict:
         """Посчитать витрины, записать Parquet, вернуть число строк каждой."""
         self.spark.read.parquet(self.cfg["paths"]["silver"]).createOrReplaceTempView("silver")
+        self.spark.read.parquet(str(self.gold / "dwh" / "dim_repo")).createOrReplaceTempView("dim_repo")
         counts = {}
         for name, query in sql_queries().items():
             df = self.spark.sql(query)

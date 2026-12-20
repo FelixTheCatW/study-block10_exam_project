@@ -133,6 +133,28 @@ def topic_momentum(rows) -> dict:
     }
 
 
+def skew_by_type(rows) -> dict:
+    """Замер перекоса по type: доли, max/min и отношение максимума к среднему."""
+    rows = [row for row in rows if row["count"]]
+    total = sum(row["count"] for row in rows)
+    top, low = rows[0], rows[-1]
+    return {
+        "total_events": total,
+        "types": len(rows),
+        "top_type": top["type"],
+        "top_events": top["count"],
+        "top_share": round(top["count"] / total, 6),
+        "min_type": low["type"],
+        "min_events": low["count"],
+        "max_to_min": round(top["count"] / low["count"], 4) if low["count"] else None,
+        "max_to_avg": round(top["count"] / (total / len(rows)), 4) if total else None,
+        "distribution": [
+            {"type": row["type"], "events": row["count"], "share": round(row["count"] / total, 6)}
+            for row in rows
+        ],
+    }
+
+
 class Metrics:
     """KPI §8.1 и signature-метрики §8.2 по Silver и pr_mart."""
 
@@ -222,9 +244,22 @@ class Metrics:
         (reports / "baseline_kpi.json").write_text(
             json.dumps(baseline, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        rows = (
+            self.spark.read.parquet(str(self.paths["silver"]))
+            .groupBy("type")
+            .count()
+            .orderBy(F.desc("count"))
+            .collect()
+        )
+        skew = skew_by_type(rows)
+        (reports / "skew_by_type.json").write_text(
+            json.dumps(skew, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         return {
             "development_pulse": kpi["development_pulse"],
             "community_engagement": kpi["community_engagement"],
             "contributor_breadth": kpi["contributor_breadth"],
             "topic_momentum": kpi["topic_momentum"],
+            "skew_top_type": skew["top_type"],
+            "skew_max_to_avg": skew["max_to_avg"],
         }

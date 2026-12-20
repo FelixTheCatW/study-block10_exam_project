@@ -38,3 +38,8 @@ def test_metrics_kpi_and_signature(tmp_path, spark):
     assert {"development_pulse", "community_engagement", "contributor_breadth", "topic_momentum"} <= names
     assert {"noise_ratio", "discussion_ratio", "pr_merge_rate", "release_cadence"} <= names
     assert all({"name", "formula", "unit", "source"} <= set(entry) for entry in dictionary)
+
+    skew = json.loads((tmp_path / "reports" / "skew_by_type.json").read_text(encoding="utf-8"))
+    assert skew["total_events"] == 8 and skew["types"] == 5
+    assert skew["top_share"] == 0.25 and skew["max_to_min"] == 2.0 and skew["max_to_avg"] == 1.25
+    assert result["skew_max_to_avg"] == 1.25

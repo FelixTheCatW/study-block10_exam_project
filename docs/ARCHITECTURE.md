@@ -15,11 +15,11 @@ data/raw/YYYY-MM-DD/H.json.gz + raw_manifest.json
                  ▼
 data/silver/event_month=YYYY-MM (Parquet, дедуп по id, dynamic overwrite)
                  │  src/dwh.py (Dwh): fact_events + dim_event_type/repo/actor/date/topic
-                 │  src/marts.py (Marts): daily/repo/topic/actor/pr_mart (Spark SQL)
+                 │  src/marts.py (Marts): daily/repo/topic/actor/pr_mart (Spark SQL, broadcast dim_repo в repo_mart)
                  ▼
 data/gold/{dwh,daily_mart,repo_mart,topic_mart,actor_mart,pr_mart}
                  │  src/reconcile.py (Reconcile): 3 проверки → reports/final_report.json
-                 │  src/metrics.py (Metrics): 4 KPI + signature → baseline_kpi.json, metrics_dictionary.json
+                 │  src/metrics.py (Metrics): 4 KPI + signature + skew_by_type → baseline_kpi.json, metrics_dictionary.json
                  │  src/charts.py (Charts): heatmap / pareto / slope / funnel → reports/charts/*.png
                  │  src/report.py (Report): bi_report.html (автономный), dashboard_spec, insights, report_config
                  ▼
@@ -45,9 +45,9 @@ reports/* (артефакты); оркестрация — src/orchestrator.py (
 | `src/quality.py` | Data Quality Gate: 6 проверок (дубли ID, пропуски, диапазоны, окно дат, непустой CLEAN, доля отклонённых), журнал качества и алерты; FAIL останавливает конвейер до отчёта |
 | `src/silver.py` | дедуп id, `partitionBy(event_month)`, dynamic overwrite, NOOP |
 | `src/dwh.py` | fact_events + dim_* (категории типов, is_bot) |
-| `src/marts.py` | 5 витрин §4.5 на Spark SQL (temp view silver) |
+| `src/marts.py` | 5 витрин §4.5 на Spark SQL (temp view `silver`, temp view `dim_repo`; в `repo_mart` явный broadcast join `/*+ BROADCAST(dr) */` с `dim_repo`) |
 | `src/reconcile.py` | 3 сверки §10 → `final_report.json` |
-| `src/metrics.py` | KPI §8.1, signature §8.2, словарь, baseline |
+| `src/metrics.py` | KPI §8.1, signature §8.2, словарь, baseline, замер перекоса по `type` → `skew_by_type.json` |
 | `src/charts.py` | 4 PNG (matplotlib, Agg) |
 | `src/report.py` | HTML-отчёт без CDN (base64 PNG), фильтры topic/repo, insights |
 | `src/orchestrator.py` | DAG, run_stage, task_log.jsonl, run_summary.json, timings.csv, alerts |

@@ -158,6 +158,7 @@
           "columns": [
             "repo_name",
             "event_date",
+            "topic",
             "total_events",
             "noise_ratio",
             "discussion_ratio",

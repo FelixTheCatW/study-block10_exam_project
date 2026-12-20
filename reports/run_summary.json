@@ -1,17 +1,17 @@
 {
-  "started_at": "2026-12-19T16:45:52Z",
-  "finished_at": "2026-12-19T16:46:37Z",
+  "started_at": "2026-12-20T06:34:47Z",
+  "finished_at": "2026-12-20T06:35:26Z",
   "status": "ok",
   "timings": {
-    "extract": 0.012,
-    "transform": 0.013,
-    "quality": 8.463,
-    "silver": 7.155,
-    "gold": 17.568,
-    "reconcile": 3.131,
-    "metrics": 3.325,
-    "charts": 3.118,
-    "report": 1.77
+    "extract": 0.047,
+    "transform": 0.016,
+    "quality": 9.196,
+    "silver": 4.251,
+    "gold": 14.744,
+    "reconcile": 2.894,
+    "metrics": 3.464,
+    "charts": 2.635,
+    "report": 1.592
   },
   "results": {
     "extract": {
@@ -31,9 +31,9 @@
       "rejected": 110
     },
     "silver": {
-      "rows": 150007,
-      "partitions": 2,
-      "status": "done"
+      "rows": 0,
+      "partitions": 0,
+      "status": "noop"
     },
     "gold": {
       "fact_events": 150007,
@@ -61,7 +61,9 @@
         "diffusion": -0.374593,
         "ml": -0.359101,
         "transformers": -0.321325
-      }
+      },
+      "skew_top_type": "IssueCommentEvent",
+      "skew_max_to_avg": 2.8185
     },
     "charts": {
       "heatmap": "reports\\charts\\heatmap.png",

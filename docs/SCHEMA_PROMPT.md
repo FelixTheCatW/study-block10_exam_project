@@ -142,9 +142,9 @@ FK (синяя стрелка-цепочка), имя поля моношири�
   issue_events bigint, watch_events bigint, fork_events bigint, distinct_repos bigint,
   distinct_actors bigint, commits_sum bigint
 Карточка 2: «repo_mart · 799 строк · ключ (repo_name, event_date)»
-  repo_name string, event_date date, total_events bigint, noise_ratio double, discussion_ratio double,
-  pr_opened bigint, pr_merged bigint, merge_rate double, avg_commit_size double, watch_events bigint,
-  fork_events bigint, distinct_actors bigint
+  repo_name string, event_date date, topic string (broadcast join dim_repo), total_events bigint,
+  noise_ratio double, discussion_ratio double, pr_opened bigint, pr_merged bigint, merge_rate double,
+  avg_commit_size double, watch_events bigint, fork_events bigint, distinct_actors bigint
 Карточка 3: «topic_mart · 140 строк · ключ (topic, event_date)»
   event_date date, topic string, total_events bigint, topic_share double, top_repo string,
   distinct_repos bigint, distinct_actors bigint, commits_sum bigint

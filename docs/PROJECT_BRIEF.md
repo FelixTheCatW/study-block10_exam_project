@@ -95,7 +95,8 @@ uv run pytest -q                                               # 70 passed, 2 sk
 ## Ограничения
 
 - Объём малый для выводов об ускорениях Spark (10.7): рассуждения о `repartition`/`broadcast`
-  на 150 тыс. строк не доказываются — зафиксировано в README и `timings.csv`.
+  на 150 тыс. строк не доказываются — зафиксировано в README и `timings.csv`; при этом broadcast join
+  `dim_repo` в `repo_mart` и замер перекоса по `type` (`skew_by_type.json`) выполнены явно.
 - `payload_size` берётся только у PushEvent (payload.size = число коммитов).
 - `merge_days` считается только когда есть и `pr_merged_at`, и `pr_created_at` (payload); «сырой» merge rate по флагу `merged` занижен для репозиториев со служебным merge-ботом (pytorch: pytorchmergebot закрывает PR без флага).
 - Topic Momentum — DoD (D5), последний день окна неполный.

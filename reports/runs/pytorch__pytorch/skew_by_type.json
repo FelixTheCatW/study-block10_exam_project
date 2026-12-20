@@ -1,0 +1,78 @@
+{
+  "total_events": 62331,
+  "types": 13,
+  "top_type": "IssueCommentEvent",
+  "top_events": 14669,
+  "top_share": 0.23534,
+  "min_type": "ReleaseEvent",
+  "min_events": 1,
+  "max_to_min": 14669.0,
+  "max_to_avg": 3.0594,
+  "distribution": [
+    {
+      "type": "IssueCommentEvent",
+      "events": 14669,
+      "share": 0.23534
+    },
+    {
+      "type": "PushEvent",
+      "events": 11864,
+      "share": 0.190339
+    },
+    {
+      "type": "DeleteEvent",
+      "events": 11090,
+      "share": 0.177921
+    },
+    {
+      "type": "CreateEvent",
+      "events": 10915,
+      "share": 0.175114
+    },
+    {
+      "type": "PullRequestReviewEvent",
+      "events": 4432,
+      "share": 0.071104
+    },
+    {
+      "type": "PullRequestEvent",
+      "events": 3365,
+      "share": 0.053986
+    },
+    {
+      "type": "PullRequestReviewCommentEvent",
+      "events": 2845,
+      "share": 0.045643
+    },
+    {
+      "type": "IssuesEvent",
+      "events": 1549,
+      "share": 0.024851
+    },
+    {
+      "type": "WatchEvent",
+      "events": 1238,
+      "share": 0.019862
+    },
+    {
+      "type": "ForkEvent",
+      "events": 360,
+      "share": 0.005776
+    },
+    {
+      "type": "GollumEvent",
+      "events": 2,
+      "share": 3.2e-05
+    },
+    {
+      "type": "MemberEvent",
+      "events": 1,
+      "share": 1.6e-05
+    },
+    {
+      "type": "ReleaseEvent",
+      "events": 1,
+      "share": 1.6e-05
+    }
+  ]
+}
